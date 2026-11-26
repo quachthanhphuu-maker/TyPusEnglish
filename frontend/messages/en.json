@@ -235,12 +235,54 @@
     "notice": "Parents only have read access to published records for authorized children."
   },
   "selfStudy": {
-    "title": "English Self-Study Space",
-    "description": "Spaced repetition flashcards, personal vocabulary sets, and streak tracking.",
+    "title": "English Self-Study",
+    "portalLabel": "Self-Study Space",
+    "description": "Spaced repetition flashcards, personal vocabulary sets, and daily streak tracking.",
+    "greeting": "Good {time}, {name}",
+    "greetingMorning": "morning",
+    "greetingAfternoon": "afternoon",
+    "greetingEvening": "evening",
     "mySets": "My Vocabulary Sets",
+    "setsDescription": "Manage your personal vocabulary sets and track mastery.",
     "createSet": "Create New Set",
     "startReview": "Start Review",
+    "streakTitle": "Study Streak",
     "streakDays": "{count} day streak",
-    "dailyGoal": "Daily Goal: 20 words"
+    "longestStreak": "Best record: {count} days in a row",
+    "dailyGoal": "Today's Goal",
+    "dailyGoalProgress": "{progress} / {target} words",
+    "cardsCount": "{count} cards",
+    "mastery": "{percent}% mastered",
+    "lastReviewed": "Last reviewed: {date}",
+    "neverReviewed": "Not reviewed yet",
+    "noSets": "No vocabulary sets yet.",
+    "noSetsFiltered": "No vocabulary sets match your search.",
+    "viewAll": "View all",
+    "searchPlaceholder": "Search vocabulary sets...",
+    "flashcardsTitle": "Flashcard Review",
+    "flashcardsDescription": "Choose a vocabulary set below to start a spaced-repetition session.",
+    "progressTitle": "Progress & Streak",
+    "progressDescription": "Track your consecutive study days and daily word target.",
+    "nav": {
+      "overview": "Overview",
+      "vocabulary": "Vocabulary Sets",
+      "flashcards": "Flashcards",
+      "progress": "Progress & Streak",
+      "studySection": "ENGLISH SELF-STUDY",
+      "collapse": "Collapse",
+      "expand": "Expand",
+      "openMenu": "Open navigation menu",
+      "closeMenu": "Close navigation menu"
+    },
+    "userMenu": {
+      "role": "Independent Learner",
+      "switchWorkspace": "Switch workspace",
+      "accountSecurity": "Account security",
+      "signOut": "Sign out",
+      "switchLanguage": "Switch to Vietnamese"
+    },
+    "errorTitle": "Unable to load self-study data",
+    "errorMessage": "Something went wrong while loading this page. Please try again.",
+    "retry": "Try again"
   }
 }
