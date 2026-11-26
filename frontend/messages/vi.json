@@ -235,12 +235,54 @@
     "notice": "Phụ huynh chỉ xem được các báo cáo đã xuất bản chính thức từ giáo viên phụ trách."
   },
   "selfStudy": {
-    "title": "Tự học Tiếng Anh (Không gian cá nhân)",
-    "description": "Ôn tập từ vựng ngắt quãng (Spaced Repetition), flashcards và duy trì chuỗi học tập.",
+    "title": "Tự học Tiếng Anh",
+    "portalLabel": "Không gian Tự học",
+    "description": "Ôn tập từ vựng ngắt quãng (Spaced Repetition), flashcards và duy trì chuỗi ngày học tập.",
+    "greeting": "Chào buổi {time}, {name}",
+    "greetingMorning": "sáng",
+    "greetingAfternoon": "chiều",
+    "greetingEvening": "tối",
     "mySets": "Bộ từ vựng của tôi",
+    "setsDescription": "Quản lý bộ từ vựng cá nhân và theo dõi mức độ thuần thục.",
     "createSet": "Tạo bộ từ vựng mới",
     "startReview": "Bắt đầu ôn tập",
+    "streakTitle": "Chuỗi ngày học tập",
     "streakDays": "{count} ngày liên tiếp",
-    "dailyGoal": "Mục tiêu ngày: 20 từ"
+    "longestStreak": "Kỷ lục: {count} ngày liên tục",
+    "dailyGoal": "Mục tiêu hôm nay",
+    "dailyGoalProgress": "{progress} / {target} từ",
+    "cardsCount": "{count} thẻ từ",
+    "mastery": "{percent}% thuần thục",
+    "lastReviewed": "Ôn lần cuối: {date}",
+    "neverReviewed": "Chưa ôn tập",
+    "noSets": "Chưa có bộ từ vựng nào.",
+    "noSetsFiltered": "Không có bộ từ vựng nào khớp với từ khóa.",
+    "viewAll": "Xem tất cả",
+    "searchPlaceholder": "Tìm kiếm bộ từ vựng...",
+    "flashcardsTitle": "Ôn tập Flashcards",
+    "flashcardsDescription": "Chọn một bộ từ vựng bên dưới để bắt đầu phiên lặp lại ngắt quãng.",
+    "progressTitle": "Tiến độ & Chuỗi ngày học",
+    "progressDescription": "Theo dõi chuỗi ngày học liên tiếp và mục tiêu từ vựng mỗi ngày.",
+    "nav": {
+      "overview": "Tổng quan",
+      "vocabulary": "Bộ từ vựng",
+      "flashcards": "Flashcards",
+      "progress": "Tiến độ & Streak",
+      "studySection": "TỰ HỌC TIẾNG ANH",
+      "collapse": "Thu gọn",
+      "expand": "Mở rộng",
+      "openMenu": "Mở menu điều hướng",
+      "closeMenu": "Đóng menu điều hướng"
+    },
+    "userMenu": {
+      "role": "Người học độc lập",
+      "switchWorkspace": "Chuyển không gian làm việc",
+      "accountSecurity": "Bảo mật tài khoản",
+      "signOut": "Đăng xuất",
+      "switchLanguage": "Đổi sang Tiếng Anh"
+    },
+    "errorTitle": "Không thể tải dữ liệu tự học",
+    "errorMessage": "Đã có sự cố khi tải trang này. Vui lòng thử lại.",
+    "retry": "Thử lại"
   }
 }
