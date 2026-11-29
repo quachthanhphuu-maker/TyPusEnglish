@@ -1,0 +1,37 @@
+model:
+  provider: gemini
+  preferred_family: "3.8"
+  preferred_variant: "flash-high"
+  verify_availability: true
+  allow_fallback: false
+
+orchestration:
+  provider: herdr
+  master: codex
+  executor: antigravity
+  master_pane: left
+  executor_pane: right
+  execution_mode: sequential
+  reuse_pane: true
+  fresh_session_per_task: true
+
+execution:
+  max_refactor_attempts: 2
+  timeout_minutes: 20
+  auto_closeout: true
+
+context:
+  documentation_first: true
+  targeted_source_reading: true
+  reuse_verified_context: true
+
+safety:
+  preserve_user_changes: true
+  auto_push: false
+  auto_merge: false
+  auto_deploy: false
+  skip_permissions: false
+
+communication:
+  language: vi
+  verbose: false

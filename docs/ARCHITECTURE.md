@@ -17,14 +17,15 @@ for credential verification and password reset, never as magic-link login.
 
 | Module | Owns | Allowed domain dependencies |
 | --- | --- | --- |
-| Accounts | Identity and sessions | None |
-| Classes | Classes, profiles, enrollment, invitations, and parent links | Accounts |
+| Accounts | Account identity; authentication and credentials; OAuth links; sessions; role membership; personal account details and avatar; basic tutor profile; theme, timezone, and account preferences | None |
+| Classes | Classes, tutor-managed student profiles, enrollment, invitations, Tutor–Student and Parent–Student links, and child-scoped guardian consent | Accounts for identity and authenticated actor contracts |
 | Lessons | Scheduling, attendance, and feedback | Classes |
 | Assessments | Question bank, versions, submissions, and grades | Classes; Entitlements when AI ships |
 | Tuition | Charges and payment ledger | Classes |
 | Reports | Published snapshots and recipients | Read-only contracts from Classes, Lessons, and Assessments |
 | Entitlements | Basic and Pro capabilities | Accounts |
 | English Self-Study | Vocabulary, flashcards, reviews, streaks, and practice | Accounts; Classes through the approved vocabulary-sharing contract |
+| Notifications | Delivery, notification records, and notification preferences | Accounts for recipient identity and authorization; domain modules through approved events/contracts |
 | Simulations | Presets, parameters, and class shares | Classes; Entitlements only for approved plan restrictions |
 
 Use dependency-cruiser in CI to reject cycles, cross-module internal
@@ -54,7 +55,9 @@ new version with an explicit recipient list.
 
 Run notification and retention jobs through authenticated Vercel Cron
 endpoints. Process bounded batches and make retries safe. Accounts
-coordinates retention and each module handles its own records. See
+coordinates retention policy; each module owns its records and implements
+its approved retention operations. Notifications owns notification
+preferences and delivery. See
 [Database maintenance](DATABASE.md#retention-and-maintenance).
 
 ## Repository Layout

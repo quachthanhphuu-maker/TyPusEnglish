@@ -48,6 +48,27 @@ without signing in again. The last authorized workspace may be remembered as
 a UI preference; it never grants permission. Every workspace and resource
 access is checked on the server.
 
+### Account and domain data ownership
+
+Accounts owns account identity, authentication credentials, OAuth account
+links, sessions, role membership, personal account details, avatar, basic
+tutor profile, theme, timezone, and account-level preferences. The tutor
+profile is limited to account-level presentation/contact information; tutor
+work and class relationships remain with their owning modules.
+
+Classes owns tutor-managed student profiles, class membership, invitations,
+Tutor–Student relationships, Parent–Student relationships, and linking an
+account to an existing student profile. Account role membership does not
+duplicate these records or grant access to them. Classes also owns
+child-scoped guardian-consent records and their connection to student
+profiles; a Parent–Student link is not a consent record.
+
+Notification delivery and notification preferences are owned by the
+Notifications capability (Module 09). Accounts supplies identity and
+authorization contracts; it does not store a second copy of notification
+preferences. A generic account preference must not override notification
+policy or delivery state.
+
 ## 3. Core User Flows
 
 1. **Set up tutoring.** Create a one-to-one or group class, choose a
@@ -115,10 +136,11 @@ parent access to tuition records, and live chat remain open decisions.
 | Area | Requirement and verification |
 | --- | --- |
 | Minor data and privacy | Collect only data needed for tutoring. Keep child records private by default. Use fictional records for testing. Review collection, notices, and deletion procedures before a pilot with real student data. |
-| Retention | Proposed default: retain archived class records for 12 months after removal, available only to authorized educators. At expiry, delete or anonymize records according to the approved policy. Confirm the period before the pilot. |
+| Retention | Approved period: retain archived class and student learning records for 12 months after the student's removal from that class, available only to authorized educators. This period does not automatically apply to accounts, sessions, verification/reset tokens, rate-limit counters, audit events, notifications, or financial records. Each category needs its own purpose, legal basis, period, and deletion/anonymization rule before automation. Do not run bulk deletion until the detailed policy is approved. |
 | Authorization | Verify class access, record ownership, and active parent links on the server. Test both permitted and denied access, including after removal, revocation, and unpublished grades. |
 | Uploads | Proposed P0 limits: PDF, JPEG, and PNG, up to 10 MB each and five files per submission. Reject unsupported or oversized files with a clear message. Require authorization for every download. |
 | Invitation abuse | Limit repeated failed code attempts, allow rotation or revocation, and avoid exposing class or student details on invalid attempts. Parent invitations are single-use, expiring, and separate from class codes. |
+| Guardian consent | Where a learner is a minor and consent is required, verify the legal guardian, record consent for a specific purpose and policy version with timestamp, preserve history, support withdrawal, and enforce the resulting processing/access restrictions. A Parent–Student link alone is not consent for every purpose. Define age checks, verification evidence, and applicable legal requirements before implementation or real minor data. |
 | AI accuracy | Treat output as a draft. Require human review of questions, answer keys, and explanations. Measure factual and scoring errors in a sample of generated drafts before expanding Pro access. |
 | Reliability and usability | Retrying tuition, submission, or linking operations must not create duplicate records. Support mobile and desktop workflows in Vietnamese and English. |
 

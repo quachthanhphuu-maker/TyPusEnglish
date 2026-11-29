@@ -16,8 +16,16 @@ Auth.js v4 Credentials requires JWT sessions. Use its encrypted JWE in an
 HttpOnly, SameSite=Lax cookie (Secure over HTTPS in production), and store
 only a random opaque session ID in PostgreSQL. Check the registry on every
 session read; enforce seven days of inactivity and 30 days absolute lifetime.
-Create a fresh registry row on sign-in, revoke it on logout, and revoke all
-sessions after password reset or account security changes. Never persist
+Create a fresh registry row on sign-in and revoke it on logout. On an
+authenticated password change, re-authenticate with the current password or
+an approved re-authentication method, update the hash safely, revoke every
+other session, rotate the current registry identifier/cookie, and keep only
+the newly rotated current session. A password reset revokes every current
+session and requires a fresh sign-in; it does not preserve the browser
+session that submitted the reset. Reset tokens are single-use, expire after
+15 minutes, and reset requests use uniform responses plus identifier and IP
+rate limits. Record password change/reset as security audit events through
+the approved audit contract. Never persist
 provider access, refresh, or ID tokens because the application has no need for
 them after profile retrieval. Never put session values in localStorage.
 
@@ -56,8 +64,15 @@ through environment settings. Use OAuth callback URLs ending in
 credentials server-only. In production, use a trusted HTTPS host and Secure
 cookies; never use the example values as credentials.
 
-Return uniform sign-in responses. Rate-limit by address and IP.
-Confirm optional tutor MFA and guardian approval before the real-data pilot.
+Return uniform sign-in and password-reset responses. Rate-limit by address
+and IP. Tutor MFA remains a separate pre-pilot decision. For minor data, a
+Parent–Student link is not consent by itself. Where guardian consent is
+required, verify the guardian and record the purpose, accepted policy
+version, timestamp, history, and withdrawal state. Classes owns child-scoped
+consent records and relationship checks; Accounts supplies the authenticated
+identity. Define age checks, verification evidence, access restrictions,
+retention, and legal requirements before implementing the workflow or using
+real minor data.
 
 ## Authorization
 
@@ -103,8 +118,11 @@ opening report notifications.
 
 Use synthetic student data. Keep credentials, tokens, and private records
 out of logs, commits, and prompts. Encrypt data in transit and at rest.
-Obtain legal review before a real-data pilot for minor account approval,
-guardian verification, and export or deletion requests.
+Obtain legal review before a real-data pilot for minor-data age checks,
+guardian verification and consent, and export or deletion requests. The
+12-month retention period applies only to archived class/student learning
+records after removal from a class; sessions, tokens, audit events, personal
+data, financial records, and notifications require separate retention rules.
 
 Audit report publication, link revocation, grade changes, tuition
 corrections, and student removal. Audit events are append-only and
