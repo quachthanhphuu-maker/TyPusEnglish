@@ -37,8 +37,12 @@ export const tutorService = {
     if (isMockMode()) {
       return [...MOCK_CLASSES];
     }
-    // Future: Call real Backend API Route Handler
-    throw new Error('Backend API not yet connected');
+    const [{ listTutorClassesQuery }, { toLegacyClassSummaryDTO }] = await Promise.all([
+      import('@/modules/classes/queries'),
+      import('@/modules/classes/contracts/class-contract'),
+    ]);
+    const page = await listTutorClassesQuery({ status: 'ACTIVE', limit: 50 });
+    return page.items.map(toLegacyClassSummaryDTO);
   },
 
   async getLessons(classId?: string): Promise<LessonSummaryDTO[]> {
@@ -69,7 +73,12 @@ export const studentService = {
     if (isMockMode()) {
       return MOCK_CLASSES.slice(0, 2);
     }
-    throw new Error('Backend API not yet connected');
+    const [{ listStudentClassesQuery }, { toLegacyClassSummaryDTO }] = await Promise.all([
+      import('@/modules/classes/queries'),
+      import('@/modules/classes/contracts/class-contract'),
+    ]);
+    const items = await listStudentClassesQuery({ includeArchived: false });
+    return items.map(toLegacyClassSummaryDTO);
   },
 
   async getAssignments(): Promise<AssignmentDTO[]> {

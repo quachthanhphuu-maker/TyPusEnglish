@@ -5,6 +5,7 @@ import type { UserDTO, UserRole } from '../contracts/auth-contract';
 import { isSelfServiceRole, toUserDTO } from '../contracts/auth-contract';
 import { prisma } from '@/lib/db/prisma';
 import { can } from '../lib/authorization';
+import { normalizeEmail } from '../lib/email';
 
 const toDatabaseRole: Record<UserRole, DatabaseRole> = {
   tutor: 'TUTOR',
@@ -78,6 +79,63 @@ export async function grantVerifiedInvitationRole(
     where: { id: userId },
     data: { onboardingStatus: 'COMPLETE' },
   });
+}
+
+export type VerifiedRecipientCheckResult =
+  | 'VERIFIED_MATCH'
+  | 'EMAIL_MISSING_OR_UNVERIFIED'
+  | 'EMAIL_MISMATCH';
+
+export async function verifyInvitationRecipientEmail(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  expectedEmail: string,
+): Promise<VerifiedRecipientCheckResult> {
+  const normalizedExpected = normalizeEmail(expectedEmail);
+  if (!normalizedExpected) return 'EMAIL_MISMATCH';
+
+  const user = await tx.user.findUnique({
+    where: { id: userId },
+    select: {
+      email: true,
+      emailVerified: true,
+      passwordHash: true,
+      accounts: { select: { provider: true } },
+    },
+  });
+  if (!user) return 'EMAIL_MISSING_OR_UNVERIFIED';
+
+  const normalizedUserEmail = normalizeEmail(user.email);
+  if (!normalizedUserEmail) return 'EMAIL_MISSING_OR_UNVERIFIED';
+
+  const hasGoogleIdentity = user.accounts.some(({ provider }) => provider === 'google');
+  const isVerified = Boolean(user.emailVerified) || (!user.passwordHash && hasGoogleIdentity);
+  if (!isVerified) return 'EMAIL_MISSING_OR_UNVERIFIED';
+
+  return normalizedUserEmail === normalizedExpected ? 'VERIFIED_MATCH' : 'EMAIL_MISMATCH';
+}
+
+export async function ensureDefaultWorkspacePreference(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  role: InvitationRole,
+): Promise<void> {
+  const existing = await tx.userPreference.findUnique({
+    where: { userId },
+    select: { activeWorkspaceRole: true },
+  });
+  if (!existing) {
+    await tx.userPreference.create({
+      data: { userId, activeWorkspaceRole: role },
+    });
+    return;
+  }
+  if (!existing.activeWorkspaceRole) {
+    await tx.userPreference.update({
+      where: { userId },
+      data: { activeWorkspaceRole: role },
+    });
+  }
 }
 
 export async function selectAuthorizedWorkspace(

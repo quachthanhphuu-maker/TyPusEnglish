@@ -284,5 +284,57 @@
     "errorTitle": "Unable to load self-study data",
     "errorMessage": "Something went wrong while loading this page. Please try again.",
     "retry": "Try again"
+  },
+  "classes": {
+    "subjects": {
+      "ENGLISH": "English",
+      "MATH": "Mathematics",
+      "PHYSICS": "Physics",
+      "CHEMISTRY": "Chemistry",
+      "LITERATURE": "Literature",
+      "SCIENCE": "Science",
+      "OTHER": "Other"
+    },
+    "classTypes": {
+      "ONE_TO_ONE": "1:1 Tutoring",
+      "SMALL_GROUP": "Small Group"
+    },
+    "statuses": {
+      "ACTIVE": "Active",
+      "ARCHIVED": "Archived"
+    },
+    "proficiencyLevels": {
+      "UNSPECIFIED": "Unclassified",
+      "FOUNDATION": "Foundation",
+      "BEGINNER": "Beginner (A1)",
+      "ELEMENTARY": "Elementary (A2)",
+      "PRE_INTERMEDIATE": "Pre-Intermediate (B1-)",
+      "INTERMEDIATE": "Intermediate (B1)",
+      "UPPER_INTERMEDIATE": "Upper-Intermediate (B2)",
+      "ADVANCED": "Advanced (C1–C2)",
+      "EXAM_PREP": "Exam Preparation"
+    },
+    "errors": {
+      "UNAUTHENTICATED": "Please sign in to continue.",
+      "FORBIDDEN": "You do not have permission to perform this action.",
+      "VALIDATION_ERROR": "Please review the highlighted fields and try again.",
+      "CLASS_NOT_FOUND": "This class does not exist or you do not have access to it.",
+      "STUDENT_PROFILE_NOT_FOUND": "Student profile not found.",
+      "ENROLLMENT_NOT_FOUND": "Class membership record not found.",
+      "INVITATION_NOT_FOUND": "Invitation not found.",
+      "JOIN_REQUEST_NOT_FOUND": "Join request not found or already resolved.",
+      "CLASS_ARCHIVED": "This class is archived and cannot accept membership or invitation changes.",
+      "STUDENT_PROFILE_ARCHIVED": "This student profile is archived. Restore it before enrolling.",
+      "CLASS_CAPACITY_REACHED": "This class has reached its maximum capacity.",
+      "CLASS_CAPACITY_CONFLICT": "Maximum capacity cannot be lower than the current active student count.",
+      "CLASS_CODE_NOT_ALLOWED_FOR_ONE_TO_ONE": "One-to-one classes use personal invite links instead of shared class codes.",
+      "ALREADY_ENROLLED": "This student is already enrolled in the class.",
+      "PROFILE_ALREADY_LINKED": "This student profile is already linked to another account.",
+      "PROFILE_LINK_CONFLICT": "This user account is already linked to a different profile in your roster.",
+      "EMAIL_VERIFICATION_REQUIRED": "Please add and verify an email in Account Security before accepting this invitation.",
+      "INVITATION_INVALID": "This invitation code or link is invalid, expired, or no longer usable.",
+      "RATE_LIMITED": "Too many attempts. Please wait a few minutes and try again.",
+      "INTERNAL_ERROR": "Unable to complete the request right now. Please try again."
+    }
   }
 }

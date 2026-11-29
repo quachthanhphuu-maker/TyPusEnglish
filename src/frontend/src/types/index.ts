@@ -8,6 +8,47 @@ export type {
   UserRole,
 } from '@/modules/accounts/contracts/auth-contract';
 
+export type {
+  ActiveClassCodeSummaryDTO,
+  ClassActionResult,
+  ClassErrorCode,
+  ClassInvitationMode,
+  ClassJoinRequestResolutionDTO,
+  ClassJoinRequestTutorDTO,
+  ClassStatus,
+  ClassType,
+  CreateClassInput,
+  CreateStudentProfileInput,
+  EnrollmentMemberDTO,
+  EnrollmentStatus,
+  EnrollStudentInput,
+  IClassService,
+  IssueDirectInviteInput,
+  IssuedClassCodeDTO,
+  IssuedDirectInviteDTO,
+  JoinRequestStatus,
+  ListStudentClassesFilter,
+  ListTutorClassesFilter,
+  ListTutorStudentsFilter,
+  PaginatedDTO,
+  ProficiencyLevel,
+  RedeemedInvitationResultDTO,
+  ResolveJoinRequestInput,
+  RotateClassCodeInput,
+  StudentClassDetailDTO,
+  StudentClassSummaryDTO,
+  StudentProfileStatus,
+  SubjectCode,
+  SubmitClassCodeJoinInput,
+  SubmittedJoinRequestDTO,
+  TutorClassDetailDTO,
+  TutorClassSummaryDTO,
+  TutorStudentProfileDTO,
+  TutorStudentProfileDetailDTO,
+  UpdateClassInput,
+  UpdateStudentProfileInput,
+} from '@/modules/classes/contracts/class-contract';
+
 /** @deprecated Use UserDTO; account roles are now a list rather than one role. */
 export type UserSession = UserDTO;
 

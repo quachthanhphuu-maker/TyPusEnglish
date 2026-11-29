@@ -39,4 +39,19 @@ describe('role dashboard mock data', () => {
     expect(selectParentChild(children, 'missing-child')).toEqual(children[0]);
     expect(selectParentChild([], 'missing-child')).toBeNull();
   });
+
+  it('provides parent children records with complete learning data for the dashboard', async () => {
+    const children = await parentService.getChildren();
+    expect(children.length).toBeGreaterThan(0);
+    const child = children[0];
+    expect(child).toHaveProperty('id');
+    expect(child).toHaveProperty('name');
+    expect(child).toHaveProperty('className');
+    expect(child).toHaveProperty('gradeLevel');
+    expect(child).toHaveProperty('tutorName');
+    expect(child.attendanceTotal).toBeGreaterThan(0);
+    expect(child.schedule.length).toBeGreaterThan(0);
+    expect(child.progress.length).toBeGreaterThan(0);
+    expect(child).toHaveProperty('feedback');
+  });
 });

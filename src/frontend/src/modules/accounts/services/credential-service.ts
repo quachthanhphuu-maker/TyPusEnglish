@@ -39,6 +39,9 @@ async function sendActionEmail(email: string, token: string, purpose: 'verify' |
   const url = new URL(`/${locale}/${path}`, baseUrl);
   url.searchParams.set('token', token);
   const vi = locale === 'vi';
+  if (process.env.NODE_ENV !== 'production') {
+    console.info(`[Auth Dev Link] ${purpose} (${email}): ${url.toString()}`);
+  }
   await sendGmailApiMessage({
     to: email,
     subject: purpose === 'verify' ? (vi ? 'Xác minh email TyPusEnglish' : 'Verify your TyPusEnglish email') : (vi ? 'Đặt lại mật khẩu TyPusEnglish' : 'Reset your TyPusEnglish password'),
@@ -71,7 +74,15 @@ export async function registerCredentials(input: { email: unknown; username: unk
   const exists = await prisma.user.findFirst({ where: { OR: [{ email }, { username }] }, select: { id: true } });
   if (exists) return 'accepted';
   const user = await prisma.user.create({ data: { email, username, passwordHash: await hashPassword(password) } });
-  await issueActionToken(user.id, 'VERIFY_EMAIL', email, input.locale);
+  try {
+    await issueActionToken(user.id, 'VERIFY_EMAIL', email, input.locale);
+  } catch (error) {
+    if (error instanceof Error && (/^GMAIL_/.test(error.message) || error.message === 'EMAIL_APP_URL_NOT_CONFIGURED')) {
+      console.error('Verification email delivery failed:', error.message);
+      return 'accepted';
+    }
+    throw error;
+  }
   return 'accepted';
 }
 
@@ -145,7 +156,15 @@ export async function requestAdditionalEmailVerification(userId: string, emailVa
     prisma.user.findUnique({ where: { email }, select: { id: true } }),
   ]);
   if (!user || user.email || (owner && owner.id !== userId)) return false;
-  await issueActionToken(userId, 'VERIFY_EMAIL', email, locale, email);
+  try {
+    await issueActionToken(userId, 'VERIFY_EMAIL', email, locale, email);
+  } catch (error) {
+    if (error instanceof Error && (/^GMAIL_/.test(error.message) || error.message === 'EMAIL_APP_URL_NOT_CONFIGURED')) {
+      console.error('Verification email delivery failed:', error.message);
+      return true;
+    }
+    throw error;
+  }
   return true;
 }
 

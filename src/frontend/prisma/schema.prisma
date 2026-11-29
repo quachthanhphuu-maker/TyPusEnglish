@@ -35,6 +35,14 @@ model User {
   sessions         Session[]
   roles            UserRole[]
   preference       UserPreference?
+  ownedClasses            Class[]            @relation("TutorOwnedClasses")
+  managedStudentProfiles  StudentProfile[]   @relation("TutorManagedProfiles")
+  linkedStudentProfiles   StudentProfile[]   @relation("UserLinkedStudentProfiles")
+  issuedClassInvitations  ClassInvitation[]  @relation("TutorIssuedClassInvitations")
+  redeemedClassInvites    ClassInvitation[]  @relation("UserRedeemedClassInvitations")
+  submittedJoinRequests   ClassJoinRequest[] @relation("StudentSubmittedJoinRequests")
+  resolvedJoinRequests    ClassJoinRequest[] @relation("TutorResolvedJoinRequests")
+  removedEnrollments      Enrollment[]       @relation("TutorRemovedEnrollments")
 
   @@map("users")
 }
@@ -135,4 +143,218 @@ model RateLimitBucket {
   @@unique([identifierHash, windowStart])
   @@index([expiresAt])
   @@map("rate_limit_buckets")
+}
+
+enum ClassType {
+  ONE_TO_ONE
+  SMALL_GROUP
+}
+
+enum ClassStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+enum SubjectCode {
+  ENGLISH
+  MATH
+  PHYSICS
+  CHEMISTRY
+  LITERATURE
+  SCIENCE
+  OTHER
+}
+
+enum ProficiencyLevel {
+  UNSPECIFIED
+  FOUNDATION
+  BEGINNER
+  ELEMENTARY
+  PRE_INTERMEDIATE
+  INTERMEDIATE
+  UPPER_INTERMEDIATE
+  ADVANCED
+  EXAM_PREP
+}
+
+enum StudentProfileStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+enum EnrollmentStatus {
+  ACTIVE
+  REMOVED
+}
+
+enum ClassInvitationMode {
+  DIRECT_INVITE
+  CLASS_CODE
+}
+
+enum JoinRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+model Class {
+  id                 String           @id @default(cuid())
+  ownerTutorId       String           @map("owner_tutor_id")
+  name               String
+  nameEn             String?          @map("name_en")
+  subject            SubjectCode
+  customSubjectLabel String?          @map("custom_subject_label")
+  gradeLevel         String           @map("grade_level")
+  proficiencyLevel   ProficiencyLevel @default(UNSPECIFIED) @map("proficiency_level")
+  proficiencyTag     String?          @map("proficiency_tag")
+  classType          ClassType        @map("class_type")
+  maxStudents        Int              @map("max_students")
+  timezone           String           @default("Asia/Ho_Chi_Minh")
+  description        String?          @db.Text
+  status             ClassStatus      @default(ACTIVE)
+  archivedAt         DateTime?        @map("archived_at")
+  createdAt          DateTime         @default(now()) @map("created_at")
+  updatedAt          DateTime         @updatedAt @map("updated_at")
+
+  ownerTutor   User               @relation("TutorOwnedClasses", fields: [ownerTutorId], references: [id], onDelete: Restrict)
+  enrollments  Enrollment[]
+  invitations  ClassInvitation[]
+  joinRequests ClassJoinRequest[]
+
+  @@unique([id, ownerTutorId])
+  @@index([ownerTutorId, status, createdAt(sort: Desc)])
+  @@index([ownerTutorId, classType, status])
+  @@index([ownerTutorId, proficiencyLevel, gradeLevel])
+  @@map("classes")
+}
+
+model StudentProfile {
+  id               String               @id @default(cuid())
+  ownerTutorId     String               @map("owner_tutor_id")
+  userId           String?              @map("user_id")
+  fullName         String               @map("full_name")
+  displayName      String?              @map("display_name")
+  contactEmail     String?              @map("contact_email")
+  contactPhone     String?              @map("contact_phone")
+  gradeLevel       String?              @map("grade_level")
+  proficiencyLevel ProficiencyLevel     @default(UNSPECIFIED) @map("proficiency_level")
+  proficiencyTag   String?              @map("proficiency_tag")
+  learningGoals    String?              @map("learning_goals") @db.Text
+  tutorNotes       String?              @map("tutor_notes") @db.Text
+  status           StudentProfileStatus @default(ACTIVE)
+  linkedAt         DateTime?            @map("linked_at")
+  createdAt        DateTime             @default(now()) @map("created_at")
+  updatedAt        DateTime             @updatedAt @map("updated_at")
+
+  ownerTutor       User               @relation("TutorManagedProfiles", fields: [ownerTutorId], references: [id], onDelete: Restrict)
+  linkedUser       User?              @relation("UserLinkedStudentProfiles", fields: [userId], references: [id], onDelete: SetNull)
+  enrollments      Enrollment[]
+  targetedInvites  ClassInvitation[]  @relation("ProfileTargetedInvitations")
+  resolvedRequests ClassJoinRequest[] @relation("ProfileResolvedJoinRequests")
+
+  @@unique([id, ownerTutorId])
+  @@unique([ownerTutorId, userId])
+  @@index([userId])
+  @@index([ownerTutorId, status, fullName])
+  @@index([ownerTutorId, proficiencyLevel, gradeLevel])
+  @@map("student_profiles")
+}
+
+model Enrollment {
+  id                 String           @id @default(cuid())
+  classId            String           @map("class_id")
+  studentProfileId   String           @map("student_profile_id")
+  ownerTutorId       String           @map("owner_tutor_id")
+  status             EnrollmentStatus @default(ACTIVE)
+  joinedAt           DateTime         @default(now()) @map("joined_at")
+  rejoinedAt         DateTime?        @map("rejoined_at")
+  removedAt          DateTime?        @map("removed_at")
+  removedById        String?          @map("removed_by_id")
+  removalReason      String?          @map("removal_reason")
+  retentionExpiresAt DateTime?        @map("retention_expires_at")
+  createdAt          DateTime         @default(now()) @map("created_at")
+  updatedAt          DateTime         @updatedAt @map("updated_at")
+
+  class          Class          @relation(fields: [classId, ownerTutorId], references: [id, ownerTutorId], onDelete: Restrict)
+  studentProfile StudentProfile @relation(fields: [studentProfileId, ownerTutorId], references: [id, ownerTutorId], onDelete: Restrict)
+  removedBy      User?          @relation("TutorRemovedEnrollments", fields: [removedById], references: [id], onDelete: SetNull)
+
+  @@unique([classId, studentProfileId])
+  @@unique([id, ownerTutorId])
+  @@index([classId, status])
+  @@index([studentProfileId, status])
+  @@index([retentionExpiresAt])
+  @@map("enrollments")
+}
+
+model ClassInvitation {
+  id               String              @id @default(cuid())
+  classId          String              @map("class_id")
+  ownerTutorId     String              @map("owner_tutor_id")
+  mode             ClassInvitationMode
+  tokenHash        String              @unique @map("token_hash")
+  codeHint         String?             @map("code_hint")
+  targetProfileId  String?             @map("target_profile_id")
+  recipientEmail   String?             @map("recipient_email")
+  maxUses          Int                 @default(1) @map("max_uses")
+  usedCount        Int                 @default(0) @map("used_count")
+  expiresAt        DateTime            @map("expires_at")
+  revokedAt        DateTime?           @map("revoked_at")
+  redeemedAt       DateTime?           @map("redeemed_at")
+  redeemedByUserId String?             @map("redeemed_by_user_id")
+  createdById      String              @map("created_by_id")
+  createdAt        DateTime            @default(now()) @map("created_at")
+
+  class          Class              @relation(fields: [classId, ownerTutorId], references: [id, ownerTutorId], onDelete: Cascade)
+  targetProfile  StudentProfile?    @relation("ProfileTargetedInvitations", fields: [targetProfileId], references: [id], onDelete: SetNull)
+  redeemedByUser User?              @relation("UserRedeemedClassInvitations", fields: [redeemedByUserId], references: [id], onDelete: SetNull)
+  createdBy      User               @relation("TutorIssuedClassInvitations", fields: [createdById], references: [id], onDelete: Restrict)
+  joinRequests   ClassJoinRequest[]
+
+  @@index([classId, mode, revokedAt, expiresAt])
+  @@index([targetProfileId, revokedAt])
+  @@index([recipientEmail])
+  @@map("class_invitations")
+}
+
+model ClassJoinRequest {
+  id                String            @id @default(cuid())
+  classId           String            @map("class_id")
+  ownerTutorId      String            @map("owner_tutor_id")
+  invitationId      String            @map("invitation_id")
+  studentUserId     String            @map("student_user_id")
+  studentNote       String?           @map("student_note")
+  status            JoinRequestStatus @default(PENDING)
+  resolvedProfileId String?           @map("resolved_profile_id")
+  resolvedAt        DateTime?         @map("resolved_at")
+  resolvedById      String?           @map("resolved_by_id")
+  createdAt         DateTime          @default(now()) @map("created_at")
+  updatedAt         DateTime          @updatedAt @map("updated_at")
+
+  class           Class           @relation(fields: [classId, ownerTutorId], references: [id, ownerTutorId], onDelete: Cascade)
+  invitation      ClassInvitation @relation(fields: [invitationId], references: [id], onDelete: Restrict)
+  studentUser     User            @relation("StudentSubmittedJoinRequests", fields: [studentUserId], references: [id], onDelete: Cascade)
+  resolvedProfile StudentProfile? @relation("ProfileResolvedJoinRequests", fields: [resolvedProfileId], references: [id], onDelete: SetNull)
+  resolvedBy      User?           @relation("TutorResolvedJoinRequests", fields: [resolvedById], references: [id], onDelete: SetNull)
+
+  @@index([classId, status, createdAt])
+  @@index([studentUserId, status])
+  @@map("class_join_requests")
+}
+
+model AuditEvent {
+  id          String   @id @default(cuid())
+  actorUserId String?  @map("actor_user_id")
+  module      String
+  action      String
+  targetType  String   @map("target_type")
+  targetId    String   @map("target_id")
+  metadata    Json?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([module, targetType, targetId, createdAt])
+  @@index([actorUserId, createdAt])
+  @@map("audit_events")
 }

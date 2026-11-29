@@ -284,5 +284,57 @@
     "errorTitle": "Không thể tải dữ liệu tự học",
     "errorMessage": "Đã có sự cố khi tải trang này. Vui lòng thử lại.",
     "retry": "Thử lại"
+  },
+  "classes": {
+    "subjects": {
+      "ENGLISH": "Tiếng Anh",
+      "MATH": "Toán",
+      "PHYSICS": "Vật lý",
+      "CHEMISTRY": "Hóa học",
+      "LITERATURE": "Ngữ văn",
+      "SCIENCE": "Khoa học",
+      "OTHER": "Môn khác"
+    },
+    "classTypes": {
+      "ONE_TO_ONE": "Kèm 1:1",
+      "SMALL_GROUP": "Lớp nhóm"
+    },
+    "statuses": {
+      "ACTIVE": "Đang hoạt động",
+      "ARCHIVED": "Đã lưu trữ"
+    },
+    "proficiencyLevels": {
+      "UNSPECIFIED": "Chưa phân loại",
+      "FOUNDATION": "Mất gốc / Nền tảng",
+      "BEGINNER": "Sơ cấp (A1)",
+      "ELEMENTARY": "Cơ bản (A2)",
+      "PRE_INTERMEDIATE": "Tiền trung cấp (B1-)",
+      "INTERMEDIATE": "Trung cấp (B1)",
+      "UPPER_INTERMEDIATE": "Trên trung cấp (B2)",
+      "ADVANCED": "Nâng cao (C1–C2)",
+      "EXAM_PREP": "Luyện thi chuyên sâu"
+    },
+    "errors": {
+      "UNAUTHENTICATED": "Hãy đăng nhập để tiếp tục.",
+      "FORBIDDEN": "Bạn không có quyền thực hiện thao tác này.",
+      "VALIDATION_ERROR": "Thông tin nhập vào chưa hợp lệ. Vui lòng kiểm tra lại.",
+      "CLASS_NOT_FOUND": "Không tìm thấy lớp học hoặc bạn không có quyền truy cập.",
+      "STUDENT_PROFILE_NOT_FOUND": "Không tìm thấy hồ sơ học sinh.",
+      "ENROLLMENT_NOT_FOUND": "Không tìm thấy thông tin thành viên trong lớp.",
+      "INVITATION_NOT_FOUND": "Không tìm thấy lời mời.",
+      "JOIN_REQUEST_NOT_FOUND": "Không tìm thấy yêu cầu tham gia hoặc yêu cầu đã được xử lý.",
+      "CLASS_ARCHIVED": "Lớp học đã được lưu trữ nên không thể thay đổi thành viên hoặc lời mời.",
+      "STUDENT_PROFILE_ARCHIVED": "Hồ sơ học sinh đang lưu trữ. Hãy khôi phục trước khi thêm vào lớp.",
+      "CLASS_CAPACITY_REACHED": "Lớp học đã đạt sĩ số tối đa.",
+      "CLASS_CAPACITY_CONFLICT": "Không thể đặt sĩ số tối đa nhỏ hơn số học sinh đang theo học.",
+      "CLASS_CODE_NOT_ALLOWED_FOR_ONE_TO_ONE": "Lớp kèm 1:1 chỉ hỗ trợ link mời cá nhân, không dùng mã lớp chung.",
+      "ALREADY_ENROLLED": "Học sinh này đã có mặt trong lớp.",
+      "PROFILE_ALREADY_LINKED": "Hồ sơ học sinh này đã được liên kết với một tài khoản khác.",
+      "PROFILE_LINK_CONFLICT": "Tài khoản này đã được liên kết với một hồ sơ khác trong danh sách của bạn.",
+      "EMAIL_VERIFICATION_REQUIRED": "Vui lòng thêm và xác minh email tại mục Bảo mật tài khoản trước khi nhận lời mời.",
+      "INVITATION_INVALID": "Mã hoặc liên kết mời không hợp lệ, đã hết hạn hoặc không còn hiệu lực.",
+      "RATE_LIMITED": "Bạn đã thao tác quá nhiều lần. Vui lòng đợi ít phút rồi thử lại.",
+      "INTERNAL_ERROR": "Không thể hoàn tất yêu cầu lúc này. Vui lòng thử lại."
+    }
   }
 }
