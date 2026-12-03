@@ -1,12 +1,36 @@
 'use server';
 
+import { revalidatePath } from 'next/cache';
+import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { logoutCurrentSession } from './auth';
-import type { UserRole } from './contracts/auth-contract';
+import type {
+  AccountActionResult,
+  AccountSettingsDTO,
+  ChangePasswordInput,
+  UpdatePersonalProfileInput,
+  UpdateTutorProfileInput,
+  UpdateUserPreferencesInput,
+  UserDTO,
+  UserPreferencesDTO,
+  UserRole,
+} from './contracts/auth-contract';
 import { getRoleLandingPath } from './contracts/auth-contract';
 import { getAuthStatus } from './auth';
+import {
+  createAuthRequestContext,
+  runWithAuthRequestContext,
+} from './lib/request-context';
 import { grantSelfServiceRole, selectAuthorizedWorkspace } from './services/account-service';
 import { registerCredentials, consumeAccountToken, requestPasswordReset, requestAdditionalEmailVerification, requestEmailVerification } from './services/credential-service';
+import {
+  changeAuthenticatedUserPassword,
+  revokeAllOtherUserSessions,
+  revokeUserSessionById,
+  updatePersonalProfile,
+  updateTutorProfile,
+  updateUserPreferences,
+} from './services/settings-and-security-service';
 import { prisma } from '@/lib/db/prisma';
 import { canRemoveAuthMethod } from './contracts/auth-contract';
 
@@ -133,4 +157,108 @@ export async function logoutAction(formData: FormData): Promise<void> {
   const locale = getLocale(formData.get('locale'));
   await logoutCurrentSession();
   redirect(`/${locale}/login`);
+}
+
+// === AS-02, AS-03, AS-04 Frozen Server Action Contracts ===
+async function executeAuthenticatedAccountAction<T>(
+  operation: (actor: UserDTO) => Promise<AccountActionResult<T>>,
+  pathsToRevalidate: string[] = [],
+): Promise<AccountActionResult<T>> {
+  let requestHeaders: Headers;
+  try {
+    requestHeaders = headers();
+  } catch {
+    requestHeaders = new Headers();
+  }
+
+  const context = createAuthRequestContext(requestHeaders);
+  try {
+    const result = await runWithAuthRequestContext(context, async () => {
+      const auth = await getAuthStatus();
+      if (auth.status !== 'authenticated') {
+        return { success: false, errorCode: 'UNAUTHENTICATED' } as const;
+      }
+      return operation(auth.session.user);
+    });
+
+    if (result.success) {
+      for (const path of pathsToRevalidate) {
+        try {
+          revalidatePath(path);
+        } catch {
+          // Ignore revalidatePath no-op in isolated non-Next test runtimes.
+        }
+      }
+    }
+    return result;
+  } catch {
+    return { success: false, errorCode: 'INTERNAL_ERROR' };
+  }
+}
+
+const ACCOUNT_SETTINGS_REVALIDATE_PATHS = [
+  '/vi/settings',
+  '/en/settings',
+  '/vi/tutor',
+  '/en/tutor',
+  '/vi/student',
+  '/en/student',
+  '/vi/parent',
+  '/en/parent',
+  '/vi/self-study',
+  '/en/self-study',
+];
+
+export async function changePasswordAction(
+  input: ChangePasswordInput,
+): Promise<AccountActionResult<{ rotated: boolean }>> {
+  return executeAuthenticatedAccountAction(
+    (actor) => changeAuthenticatedUserPassword(actor, input),
+    ['/vi/settings', '/en/settings'],
+  );
+}
+
+export async function revokeSessionAction(
+  sessionId: string,
+): Promise<AccountActionResult<{ revokedId: string; signedOutCurrent: boolean }>> {
+  return executeAuthenticatedAccountAction(
+    (actor) => revokeUserSessionById(actor, sessionId),
+    ['/vi/settings', '/en/settings'],
+  );
+}
+
+export async function revokeAllOtherSessionsAction(): Promise<
+  AccountActionResult<{ revokedCount: number }>
+> {
+  return executeAuthenticatedAccountAction(
+    (actor) => revokeAllOtherUserSessions(actor),
+    ['/vi/settings', '/en/settings'],
+  );
+}
+
+export async function updatePersonalProfileAction(
+  input: UpdatePersonalProfileInput,
+): Promise<AccountActionResult<AccountSettingsDTO>> {
+  return executeAuthenticatedAccountAction(
+    (actor) => updatePersonalProfile(actor, input),
+    ACCOUNT_SETTINGS_REVALIDATE_PATHS,
+  );
+}
+
+export async function updateTutorProfileAction(
+  input: UpdateTutorProfileInput,
+): Promise<AccountActionResult<AccountSettingsDTO>> {
+  return executeAuthenticatedAccountAction(
+    (actor) => updateTutorProfile(actor, input),
+    ACCOUNT_SETTINGS_REVALIDATE_PATHS,
+  );
+}
+
+export async function updateUserPreferencesAction(
+  input: UpdateUserPreferencesInput,
+): Promise<AccountActionResult<UserPreferencesDTO>> {
+  return executeAuthenticatedAccountAction(
+    (actor) => updateUserPreferences(actor, input),
+    ACCOUNT_SETTINGS_REVALIDATE_PATHS,
+  );
 }

@@ -14,13 +14,15 @@ RUN pnpm install --frozen-lockfile
 
 FROM base AS builder
 ENV NEXT_TELEMETRY_DISABLED=1
+ENV NEXT_PUBLIC_USE_MOCK=false
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-RUN npx prisma generate && pnpm run build
+RUN pnpm exec prisma generate && pnpm run build
 
 FROM base AS runner
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
+ENV NEXT_PUBLIC_USE_MOCK=false
 ENV PORT=3000
 ENV HOSTNAME=0.0.0.0
 
@@ -34,4 +36,4 @@ COPY --from=builder /app/prisma ./prisma
 
 EXPOSE 3000
 
-CMD ["sh", "-c", "npx prisma migrate deploy && pnpm start"]
+CMD ["sh", "-c", "pnpm exec prisma migrate deploy && pnpm start"]

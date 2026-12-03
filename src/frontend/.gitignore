@@ -28,6 +28,9 @@ pnpm-debug.log*
 .env*.local
 .env
 
+# Private local file storage (dev & test)
+/private-storage/
+
 # Vercel
 .vercel
 

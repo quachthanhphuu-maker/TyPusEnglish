@@ -3,33 +3,34 @@ services:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-typus}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-typus}
-      POSTGRES_DB: ${POSTGRES_DB:-typus_english}
+      POSTGRES_USER: ${POSTGRES_USER:-typusenglish}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-localdev-only}
+      POSTGRES_DB: ${POSTGRES_DB:-typusenglish_auth}
     ports:
       - "5433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-typus} -d ${POSTGRES_DB:-typus_english}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-typusenglish} -d ${POSTGRES_DB:-typusenglish_auth}"]
       interval: 5s
       timeout: 5s
       retries: 10
 
   web:
     build:
-      context: ./frontend
+      context: ./src/frontend
       dockerfile: Dockerfile
     restart: unless-stopped
     depends_on:
       postgres:
         condition: service_healthy
     env_file:
-      - path: ./frontend/.env.local
+      - path: .env.production
         required: false
     environment:
       NODE_ENV: production
-      DATABASE_URL: postgresql://${POSTGRES_USER:-typus}:${POSTGRES_PASSWORD:-typus}@postgres:5432/${POSTGRES_DB:-typus_english}?schema=public
+      NEXT_PUBLIC_USE_MOCK: "false"
+      DATABASE_URL: postgresql://${POSTGRES_USER:-typusenglish}:${POSTGRES_PASSWORD:-localdev-only}@postgres:5432/${POSTGRES_DB:-typusenglish_auth}?schema=public
       NEXTAUTH_URL: ${NEXTAUTH_URL:-http://localhost:3000}
     ports:
       - "3000:3000"

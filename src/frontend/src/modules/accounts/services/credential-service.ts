@@ -8,6 +8,7 @@ import { normalizeUsername, resolveLoginIdentifier, validatePassword, validateUs
 import { hashPassword, verifyPassword } from '../lib/password-hash';
 import { consumePersistentRateLimit } from '../lib/rate-limit';
 import { SESSION_ABSOLUTE_MS, SESSION_INACTIVITY_MS } from '../lib/session-policy';
+import { sanitizeUserAgentLabel } from '../lib/user-agent';
 
 const TOKEN_TTL_MS = 15 * 60 * 1000;
 const secret = () => process.env.AUTH_SECRET ?? '';
@@ -194,9 +195,40 @@ export async function requestPasswordReset(emailValue: unknown, locale: 'vi' | '
   }
 }
 
-export async function createJwtSession(userId: string, now = new Date()): Promise<string> {
+async function resolveSessionUserAgentLabel(explicitLabel?: string | null): Promise<string | null> {
+  if (explicitLabel !== undefined) {
+    return sanitizeUserAgentLabel(explicitLabel);
+  }
+  const fromContext = (await import('../lib/request-context')).getAuthRequestContext()?.userAgentLabel;
+  if (fromContext) {
+    return sanitizeUserAgentLabel(fromContext);
+  }
+  try {
+    const { headers } = await import('next/headers');
+    return sanitizeUserAgentLabel(headers().get('user-agent'));
+  } catch {
+    return null;
+  }
+}
+
+export async function createJwtSession(
+  userId: string,
+  now = new Date(),
+  userAgentLabel?: string | null,
+): Promise<string> {
   const sessionToken = randomBytes(32).toString('base64url');
-  await prisma.session.create({ data: { sessionToken, userId, createdAt: now, lastActivityAt: now, expires: new Date(now.getTime() + SESSION_INACTIVITY_MS), absoluteExpiresAt: new Date(now.getTime() + SESSION_ABSOLUTE_MS) } });
+  const resolvedLabel = await resolveSessionUserAgentLabel(userAgentLabel);
+  await prisma.session.create({
+    data: {
+      sessionToken,
+      userId,
+      ...(resolvedLabel ? { userAgentLabel: resolvedLabel } : {}),
+      createdAt: now,
+      lastActivityAt: now,
+      expires: new Date(now.getTime() + SESSION_INACTIVITY_MS),
+      absoluteExpiresAt: new Date(now.getTime() + SESSION_ABSOLUTE_MS),
+    },
+  });
   return sessionToken;
 }
 

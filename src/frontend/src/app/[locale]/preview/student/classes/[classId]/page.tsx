@@ -1,10 +1,10 @@
 import { notFound } from 'next/navigation';
 import {
-  MOCK_CLASSES,
   MOCK_LESSONS,
   MOCK_STUDENT_ASSIGNMENTS,
   MOCK_STUDENT_RESULTS,
 } from '@/mocks/data';
+import { getSyntheticStudentClassDetail } from '@/modules/dashboards/lib/classes-ui-helpers';
 import { StudentClassDetailView } from '@/modules/dashboards/components/student-class-detail-view';
 
 export default function StudentPreviewClassDetailPage({
@@ -23,7 +23,7 @@ export default function StudentPreviewClassDetailPage({
       locale={locale}
       basePath={`/${locale}/preview/student`}
       classId={params.classId}
-      classes={MOCK_CLASSES.slice(0, 2)}
+      classDetail={getSyntheticStudentClassDetail(params.classId)}
       schedule={MOCK_LESSONS.filter(
         (lesson) => lesson.classId === 'cls_01' || lesson.classId === 'cls_02',
       )}

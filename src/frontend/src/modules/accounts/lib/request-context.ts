@@ -1,9 +1,11 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { isIP } from 'node:net';
+import { sanitizeUserAgentLabel } from './user-agent';
 
 export interface AuthRequestContext {
   clientIp: string;
   locale: 'vi' | 'en';
+  userAgentLabel?: string;
 }
 
 const storage = new AsyncLocalStorage<AuthRequestContext>();
@@ -38,5 +40,11 @@ export function createAuthRequestContext(headers: Headers): AuthRequestContext {
     }
   }
 
-  return { clientIp, locale };
+  const userAgentLabel = sanitizeUserAgentLabel(headers.get('user-agent'));
+
+  return {
+    clientIp,
+    locale,
+    ...(userAgentLabel ? { userAgentLabel } : {}),
+  };
 }

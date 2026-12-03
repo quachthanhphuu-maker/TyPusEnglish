@@ -1,5 +1,6 @@
 import type {
   ActiveClassCodeSummaryDTO,
+  ActiveDirectInviteSummaryDTO,
   ClassJoinRequestTutorDTO,
   ClassStatus,
   ClassType,
@@ -314,5 +315,39 @@ export function toClassJoinRequestTutorDTO(
       contactEmail: p.contactEmail,
       gradeLevel: p.gradeLevel,
     })),
+  };
+}
+
+export function maskRecipientEmailHint(rawEmail: string | null | undefined): string | null {
+  if (!rawEmail) return null;
+  const trimmed = rawEmail.trim().toLowerCase();
+  const atIndex = trimmed.indexOf('@');
+  if (atIndex <= 0 || atIndex === trimmed.length - 1) {
+    return null;
+  }
+  const localPart = trimmed.slice(0, atIndex);
+  const domain = trimmed.slice(atIndex + 1);
+  if (!domain.includes('.')) {
+    return null;
+  }
+  const visiblePrefix = localPart.length >= 3 ? localPart.slice(0, 2) : localPart.slice(0, 1);
+  return `${visiblePrefix}***@${domain}`;
+}
+
+export function toActiveDirectInviteSummaryDTO(source: {
+  id: string;
+  recipientEmail: string | null;
+  targetProfileId: string | null;
+  expiresAt: Date;
+  createdAt: Date;
+  targetProfile: { fullName: string } | null;
+}): ActiveDirectInviteSummaryDTO {
+  return {
+    invitationId: source.id,
+    recipientEmail: source.recipientEmail ?? '',
+    targetProfileId: source.targetProfileId,
+    targetProfileName: source.targetProfile?.fullName ?? null,
+    expiresAt: source.expiresAt.toISOString(),
+    createdAt: source.createdAt.toISOString(),
   };
 }

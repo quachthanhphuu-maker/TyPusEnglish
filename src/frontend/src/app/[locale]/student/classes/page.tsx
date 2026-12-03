@@ -7,7 +7,9 @@ export default async function StudentClassesPage({
   params: { locale: string };
 }) {
   const locale = params.locale === 'en' ? 'en' : 'vi';
-  const classes = await studentService.getMyClasses().catch(() => []);
+  const classes = await studentService
+    .getStudentClasses({ includeArchived: false })
+    .catch(() => []);
 
   return (
     <StudentClassesView

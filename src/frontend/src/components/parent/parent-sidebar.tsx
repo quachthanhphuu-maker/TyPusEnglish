@@ -12,6 +12,7 @@ import {
   CalendarCheck,
   Award,
   FileSpreadsheet,
+  BookOpen,
   Settings,
   HelpCircle,
   ChevronsUpDown,
@@ -94,6 +95,12 @@ export function ParentSidebar({
     {
       title: isEn ? 'ACADEMICS' : 'HỌC TẬP',
       items: [
+        {
+          label: isEn ? 'Learning Materials' : 'Tài liệu học tập',
+          href: `/${locale}/parent/materials`,
+          icon: BookOpen,
+          active: pathname === `/${locale}/parent/materials` || (pathname?.startsWith(`/${locale}/parent/materials/`) ?? false),
+        },
         {
           label: isEn ? 'Progress & Skills' : 'Tiến độ học tập',
           href: `${basePath}#progress`,

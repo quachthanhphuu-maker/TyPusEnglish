@@ -32,6 +32,7 @@ import { countActiveClassEnrollments } from '../repositories/enrollment-reposito
 import {
   appendClassAuditEvent,
   rejectPendingJoinRequestsForArchivedClass,
+  revokeActiveClassCodes,
   revokeAllOpenInvitationsForClass,
 } from '../repositories/invitation-repository';
 import {
@@ -212,6 +213,9 @@ export async function updateTutorClass(
     if (input.description !== undefined) updateData.description = input.description;
 
     await updateClassRecord(tx, classId, updateData);
+    if (nextClassType === 'ONE_TO_ONE' && locked.class_type !== 'ONE_TO_ONE') {
+      await revokeActiveClassCodes(tx, classId, new Date());
+    }
 
     const detail = await findClassDetailByOwner(tx, classId, actor.id);
     if (!detail) {

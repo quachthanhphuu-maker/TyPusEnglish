@@ -7,8 +7,8 @@ export default async function StudentClassDetailPage({
   params: { locale: string; classId: string };
 }) {
   const locale = params.locale === 'en' ? 'en' : 'vi';
-  const [classes, schedule, assignments, results] = await Promise.all([
-    studentService.getMyClasses().catch(() => []),
+  const [classDetail, schedule, assignments, results] = await Promise.all([
+    studentService.getStudentClassDetail(params.classId).catch(() => null),
     studentService.getSchedule().catch(() => []),
     studentService.getDashboardAssignments().catch(() => []),
     studentService.getPublishedResults().catch(() => []),
@@ -19,7 +19,7 @@ export default async function StudentClassDetailPage({
       locale={locale}
       basePath={`/${locale}/student`}
       classId={params.classId}
-      classes={classes}
+      classDetail={classDetail}
       schedule={schedule}
       assignments={assignments}
       results={results}

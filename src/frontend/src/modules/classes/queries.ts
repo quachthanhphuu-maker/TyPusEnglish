@@ -1,7 +1,9 @@
 import 'server-only';
 
 import type {
+  ActiveDirectInviteSummaryDTO,
   ClassJoinRequestTutorDTO,
+  DirectInvitationPreviewDTO,
   IClassService,
   JoinRequestStatus,
   ListStudentClassesFilter,
@@ -28,7 +30,11 @@ import {
   restoreTutorClass,
   updateTutorClass,
 } from './services/class-service';
-import { listTutorClassJoinRequests } from './services/invitation-service';
+import {
+  listTutorClassDirectInvitations,
+  listTutorClassJoinRequests,
+  previewDirectStudentInvitation,
+} from './services/invitation-service';
 import {
   getTutorStudentProfileDetail,
   listTutorStudentProfiles,
@@ -82,6 +88,19 @@ export async function getStudentClassDetailQuery(
 ): Promise<StudentClassDetailDTO> {
   const actor = await requireStudentActor();
   return getStudentEnrolledClassDetail(actor, classId);
+}
+
+export async function listClassDirectInvitationsQuery(
+  classId: string,
+): Promise<ActiveDirectInviteSummaryDTO[]> {
+  const actor = await requireTutorActor();
+  return listTutorClassDirectInvitations(actor, classId);
+}
+
+export async function previewDirectInvitationQuery(
+  token: string,
+): Promise<DirectInvitationPreviewDTO> {
+  return previewDirectStudentInvitation(token);
 }
 
 export class PrismaClassService implements IClassService {

@@ -87,7 +87,7 @@ export type VerifiedRecipientCheckResult =
   | 'EMAIL_MISMATCH';
 
 export async function verifyInvitationRecipientEmail(
-  tx: Prisma.TransactionClient,
+  tx: Pick<Prisma.TransactionClient, 'user'>,
   userId: string,
   expectedEmail: string,
 ): Promise<VerifiedRecipientCheckResult> {

@@ -128,3 +128,84 @@ export function getRoleLandingPath(
 export function isSelfServiceRole(role: UserRole): boolean {
   return role === 'tutor' || role === 'independent_learner';
 }
+
+// === AS-02, AS-03, AS-04 Frozen Contracts ===
+export type AccountActionErrorCode =
+  | 'UNAUTHENTICATED'
+  | 'FORBIDDEN'
+  | 'INVALID_CURRENT_PASSWORD'
+  | 'INVALID_NEW_PASSWORD'
+  | 'PASSWORD_NOT_SET'
+  | 'SESSION_NOT_FOUND'
+  | 'VALIDATION_ERROR'
+  | 'RATE_LIMITED'
+  | 'INTERNAL_ERROR';
+
+export type AccountActionResult<T = void> =
+  | { success: true; data: T }
+  | {
+      success: false;
+      errorCode: AccountActionErrorCode;
+      fieldErrors?: Partial<Record<string, string>>;
+    };
+
+export interface ChangePasswordInput {
+  currentPassword: string;
+  newPassword: string;
+}
+
+export interface ActiveSessionDTO {
+  id: string;
+  deviceLabel: string;
+  createdAt: string;
+  lastActivityAt: string;
+  expiresAt: string;
+  isCurrent: boolean;
+}
+
+export type ThemePreference = 'light' | 'dark' | 'system';
+export type DateFormatPreference = 'DD/MM/YYYY' | 'MM/DD/YYYY' | 'YYYY-MM-DD';
+
+export interface TutorProfileDTO {
+  headline: string | null;
+  bio: string | null;
+  subjects: string[];
+  yearsOfExperience: number | null;
+  publicContactNote: string | null;
+}
+
+export interface UserPreferencesDTO {
+  theme: ThemePreference;
+  timezone: string;
+  dateFormat: DateFormatPreference;
+}
+
+export interface AccountSettingsDTO {
+  userId: string;
+  email: string | null;
+  username: string | null;
+  name: string | null;
+  avatarUrl: string | null;
+  roles: UserRole[];
+  tutorProfile: TutorProfileDTO | null;
+  preferences: UserPreferencesDTO;
+}
+
+export interface UpdatePersonalProfileInput {
+  name: string;
+  avatarUrl?: string | null;
+}
+
+export interface UpdateTutorProfileInput {
+  headline?: string | null;
+  bio?: string | null;
+  subjects?: string[];
+  yearsOfExperience?: number | null;
+  publicContactNote?: string | null;
+}
+
+export interface UpdateUserPreferencesInput {
+  theme?: ThemePreference;
+  timezone?: string;
+  dateFormat?: DateFormatPreference;
+}

@@ -13,8 +13,16 @@ export function can(
 ): boolean {
   if (!actor) return false;
 
-  if (action === 'account:read:self' || action === 'account:update:self') {
+  if (
+    action === 'account:read:self' ||
+    action === 'account:update:self' ||
+    action === 'session:manage:self'
+  ) {
     return resource.ownerId === actor.id;
+  }
+
+  if (action === 'tutor_profile:update:self') {
+    return resource.ownerId === actor.id && actor.roles.includes('tutor');
   }
 
   if (action === 'workspace:select') {

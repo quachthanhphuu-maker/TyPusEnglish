@@ -2,6 +2,7 @@ import 'server-only';
 
 import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
+import { getAuthStatus } from '@/modules/accounts/auth';
 import type { UserDTO } from '@/modules/accounts/contracts/auth-contract';
 import { sendGmailApiMessage } from '@/modules/accounts/lib/gmail-api';
 import {
@@ -10,8 +11,12 @@ import {
   verifyInvitationRecipientEmail,
 } from '@/modules/accounts/services/account-service';
 import type {
+  ActiveDirectInviteSummaryDTO,
   ClassJoinRequestResolutionDTO,
   ClassJoinRequestTutorDTO,
+  DirectInvitationPreviewDTO,
+  DirectInvitationPreviewStatus,
+  DirectInvitationViewerState,
   IssuedClassCodeDTO,
   IssuedDirectInviteDTO,
   JoinRequestStatus,
@@ -26,7 +31,11 @@ import {
   generateDirectInviteToken,
   hashInvitationSecret,
 } from '../lib/invitation-crypto';
-import { toClassJoinRequestTutorDTO } from '../mappers/class-dto-mapper';
+import {
+  maskRecipientEmailHint,
+  toActiveDirectInviteSummaryDTO,
+  toClassJoinRequestTutorDTO,
+} from '../mappers/class-dto-mapper';
 import { findClassHeaderById, lockClassForUpdate } from '../repositories/class-repository';
 import { findEnrollmentByClassAndProfile } from '../repositories/enrollment-repository';
 import {
@@ -37,8 +46,10 @@ import {
   createClassJoinRequestRecord,
   findClassInvitationByIdInClass,
   findClassInvitationByTokenHash,
+  findDirectInvitationPreviewByTokenHash,
   findJoinRequestByIdInClass,
   findPendingJoinRequestForStudent,
+  listActiveDirectInvitationsForClass,
   listJoinRequestsForClass,
   markJoinRequestResolvedAtomic,
   revokeActiveClassCodes,
@@ -827,4 +838,139 @@ export async function resolveTutorClassJoinRequest(
       studentProfileId,
     };
   });
+}
+
+export async function listTutorClassDirectInvitations(
+  actor: UserDTO,
+  rawClassId: unknown,
+  now: Date = new Date(),
+): Promise<ActiveDirectInviteSummaryDTO[]> {
+  const classId = parseClassInput(ResourceIdSchema, rawClassId);
+  if (!actor.roles.includes('tutor')) {
+    throw new ClassDomainError('FORBIDDEN');
+  }
+
+  const classHeader = await findClassHeaderById(prisma, classId);
+  if (!classHeader || classHeader.ownerTutorId !== actor.id) {
+    throw new ClassDomainError('CLASS_NOT_FOUND');
+  }
+  if (!canClass(actor, 'class:read:tutor', { ownerTutorId: classHeader.ownerTutorId })) {
+    throw new ClassDomainError('FORBIDDEN');
+  }
+
+  const rows = await listActiveDirectInvitationsForClass(prisma, classId, actor.id, now);
+  return rows
+    .filter((row) => Boolean(row.recipientEmail))
+    .map(toActiveDirectInviteSummaryDTO);
+}
+
+async function resolveDirectInvitationViewerState(
+  recipientEmail: string | null,
+): Promise<DirectInvitationViewerState> {
+  let authStatus: Awaited<ReturnType<typeof getAuthStatus>>;
+  try {
+    authStatus = await getAuthStatus();
+  } catch {
+    return 'UNAUTHENTICATED';
+  }
+
+  if (authStatus.status !== 'authenticated') {
+    return 'UNAUTHENTICATED';
+  }
+
+  const userId = authStatus.session.user.id;
+  if (!recipientEmail) {
+    const check = await verifyInvitationRecipientEmail(
+      prisma,
+      userId,
+      '__nonexistent_probe__@invalid.local',
+    );
+    return check === 'EMAIL_MISSING_OR_UNVERIFIED' ? 'EMAIL_UNVERIFIED' : 'EMAIL_MISMATCH';
+  }
+
+  const verification = await verifyInvitationRecipientEmail(prisma, userId, recipientEmail);
+  if (verification === 'EMAIL_MISSING_OR_UNVERIFIED') {
+    return 'EMAIL_UNVERIFIED';
+  }
+  if (verification === 'VERIFIED_MATCH') {
+    return 'READY_TO_REDEEM';
+  }
+  return 'EMAIL_MISMATCH';
+}
+
+function buildRedactedInvalidPreview(
+  viewerState: DirectInvitationViewerState,
+): DirectInvitationPreviewDTO {
+  return {
+    status: 'INVALID_OR_EXPIRED',
+    viewerState,
+    className: null,
+    subjectCode: null,
+    customSubjectLabel: null,
+    gradeLevel: null,
+    tutorName: null,
+    recipientEmailHint: null,
+    expiresAt: null,
+  };
+}
+
+export async function previewDirectStudentInvitation(
+  rawToken: unknown,
+  now: Date = new Date(),
+): Promise<DirectInvitationPreviewDTO> {
+  const parsed = RedeemDirectInviteSchema.safeParse({
+    token: typeof rawToken === 'string' ? rawToken : '',
+  });
+  if (!parsed.success) {
+    const viewerState = await resolveDirectInvitationViewerState(null);
+    return buildRedactedInvalidPreview(viewerState);
+  }
+
+  const tokenHash = hashInvitationSecret(parsed.data.token);
+  const invitation = await findDirectInvitationPreviewByTokenHash(prisma, tokenHash);
+
+  if (
+    !invitation ||
+    invitation.mode !== 'DIRECT_INVITE' ||
+    !invitation.recipientEmail
+  ) {
+    const viewerState = await resolveDirectInvitationViewerState(null);
+    return buildRedactedInvalidPreview(viewerState);
+  }
+
+  const viewerState = await resolveDirectInvitationViewerState(invitation.recipientEmail);
+
+  let status: DirectInvitationPreviewStatus;
+  if (invitation.redeemedAt || invitation.usedCount >= invitation.maxUses) {
+    status = 'ALREADY_REDEEMED';
+  } else if (invitation.class.status === 'ARCHIVED') {
+    status = 'CLASS_ARCHIVED';
+  } else if (invitation.revokedAt) {
+    status = 'REVOKED';
+  } else if (
+    invitation.expiresAt <= now ||
+    (invitation.targetProfile && invitation.targetProfile.status !== 'ACTIVE')
+  ) {
+    return buildRedactedInvalidPreview(viewerState);
+  } else {
+    status = 'VALID';
+  }
+
+  const tutorName =
+    invitation.class.ownerTutor.name?.trim() ||
+    invitation.class.ownerTutor.username?.trim() ||
+    'Tutor';
+
+  return {
+    status,
+    viewerState,
+    className: invitation.class.name,
+    subjectCode: invitation.class.subject,
+    customSubjectLabel:
+      invitation.class.subject === 'OTHER' ? invitation.class.customSubjectLabel : null,
+    gradeLevel: invitation.class.gradeLevel,
+    tutorName,
+    recipientEmailHint: maskRecipientEmailHint(invitation.recipientEmail),
+    expiresAt: invitation.expiresAt.toISOString(),
+  };
 }

@@ -41,7 +41,7 @@ interface StudentShellProps {
 }
 
 interface NavItem {
-  key: 'overview' | 'classes' | 'schedule' | 'assignments';
+  key: 'overview' | 'classes' | 'materials' | 'schedule' | 'assignments';
   label: string;
   href: string;
   icon: React.ComponentType<{ className?: string }>;
@@ -81,6 +81,13 @@ export function StudentShell({
       href: `${basePath}/classes`,
       icon: BookOpen,
       isActive: (path) => path === `${basePath}/classes` || path.startsWith(`${basePath}/classes/`),
+    },
+    {
+      key: 'materials',
+      label: t('nav.materials'),
+      href: `${basePath}/materials`,
+      icon: GraduationCap,
+      isActive: (path) => path === `${basePath}/materials` || path.startsWith(`${basePath}/materials/`),
     },
     {
       key: 'schedule',
@@ -333,6 +340,14 @@ export function StudentShell({
                         >
                           <ShieldCheck className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
                           <span>{t('userMenu.accountSecurity')}</span>
+                        </Link>
+                        <Link
+                          href={`/${locale}/settings`}
+                          role="menuitem"
+                          className="flex min-h-[40px] items-center gap-2 rounded-xl px-3 py-2 text-slate-300 transition-colors hover:bg-[#1E293B] hover:text-white"
+                        >
+                          <GraduationCap className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+                          <span>{t('userMenu.settings')}</span>
                         </Link>
                       </>
                     )}

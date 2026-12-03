@@ -135,6 +135,80 @@ export async function findClassInvitationByTokenHash(
   });
 }
 
+export async function findDirectInvitationPreviewByTokenHash(
+  db: DbClient,
+  tokenHash: string,
+) {
+  return db.classInvitation.findUnique({
+    where: { tokenHash },
+    select: {
+      id: true,
+      mode: true,
+      recipientEmail: true,
+      maxUses: true,
+      usedCount: true,
+      expiresAt: true,
+      revokedAt: true,
+      redeemedAt: true,
+      class: {
+        select: {
+          id: true,
+          name: true,
+          subject: true,
+          customSubjectLabel: true,
+          gradeLevel: true,
+          status: true,
+          ownerTutor: {
+            select: {
+              name: true,
+              username: true,
+            },
+          },
+        },
+      },
+      targetProfile: {
+        select: {
+          id: true,
+          userId: true,
+          status: true,
+        },
+      },
+    },
+  });
+}
+
+export async function listActiveDirectInvitationsForClass(
+  db: DbClient,
+  classId: string,
+  ownerTutorId: string,
+  now: Date,
+) {
+  return db.classInvitation.findMany({
+    where: {
+      classId,
+      ownerTutorId,
+      mode: 'DIRECT_INVITE',
+      revokedAt: null,
+      redeemedAt: null,
+      usedCount: 0,
+      expiresAt: { gt: now },
+    },
+    orderBy: { createdAt: 'desc' },
+    select: {
+      id: true,
+      recipientEmail: true,
+      targetProfileId: true,
+      expiresAt: true,
+      createdAt: true,
+      targetProfile: {
+        select: {
+          fullName: true,
+        },
+      },
+    },
+  });
+}
+
 export async function findClassInvitationByIdInClass(
   db: DbClient,
   invitationId: string,

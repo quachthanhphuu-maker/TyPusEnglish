@@ -35,6 +35,7 @@ model User {
   sessions         Session[]
   roles            UserRole[]
   preference       UserPreference?
+  tutorProfile     TutorProfile?
   ownedClasses            Class[]            @relation("TutorOwnedClasses")
   managedStudentProfiles  StudentProfile[]   @relation("TutorManagedProfiles")
   linkedStudentProfiles   StudentProfile[]   @relation("UserLinkedStudentProfiles")
@@ -43,6 +44,20 @@ model User {
   submittedJoinRequests   ClassJoinRequest[] @relation("StudentSubmittedJoinRequests")
   resolvedJoinRequests    ClassJoinRequest[] @relation("TutorResolvedJoinRequests")
   removedEnrollments      Enrollment[]       @relation("TutorRemovedEnrollments")
+  materialFolders         MaterialFolder[]   @relation("TutorMaterialFolders")
+  ownedMaterials          Material[]         @relation("TutorOwnedMaterials")
+  createdMaterialShares   MaterialShare[]    @relation("MaterialShareCreator")
+  materialViewLogs        MaterialViewLog[]  @relation("MaterialViewerLogs")
+  flashcardSets           FlashcardSet[]     @relation("TutorFlashcardSets")
+  lessonPlans             LessonPlan[]       @relation("TutorLessonPlans")
+  uploadedAttachments     Attachment[]       @relation("UserUploadedAttachments")
+  uploadStagings          AssessmentUploadStaging[] @relation("UserAssessmentUploadStagings")
+  idempotencyRecords      IdempotencyRecord[]       @relation("ActorIdempotencyRecords")
+  ownedExams              Exam[]                    @relation("TutorOwnedExams")
+  ownedAssignments        Assignment[]              @relation("TutorOwnedAssignments")
+  grantedExtensions       AssignmentExtension[]     @relation("TutorGrantedExtensions")
+  enteredSubmissions      Submission[]              @relation("ActorEnteredSubmissions")
+  gradedSubmissions       Submission[]              @relation("TutorGradedSubmissions")
 
   @@map("users")
 }
@@ -62,10 +77,26 @@ model UserRole {
 model UserPreference {
   userId              String       @id
   activeWorkspaceRole AccountRole?
+  theme               String       @default("dark")
+  timezone            String       @default("Asia/Ho_Chi_Minh")
+  dateFormat          String       @default("DD/MM/YYYY") @map("date_format")
   updatedAt           DateTime     @updatedAt
   user                User         @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("user_preferences")
+}
+
+model TutorProfile {
+  userId            String   @id @map("user_id")
+  headline          String?
+  bio               String?  @db.Text
+  subjects          String[] @default([])
+  yearsOfExperience Int?     @map("years_of_experience")
+  publicContactNote String?  @map("public_contact_note")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("tutor_profiles")
 }
 
 model Account {
@@ -92,6 +123,7 @@ model Session {
   id                String   @id @default(cuid())
   sessionToken      String   @unique @map("session_token")
   userId            String   @map("user_id")
+  userAgentLabel    String?  @map("user_agent_label")
   expires           DateTime
   createdAt         DateTime @default(now()) @map("created_at")
   lastActivityAt    DateTime @default(now()) @map("last_activity_at")
@@ -222,6 +254,9 @@ model Class {
   enrollments  Enrollment[]
   invitations  ClassInvitation[]
   joinRequests ClassJoinRequest[]
+  materialShares MaterialShare[]
+  lessonPlans    LessonPlan[]
+  assignments    Assignment[]
 
   @@unique([id, ownerTutorId])
   @@index([ownerTutorId, status, createdAt(sort: Desc)])
@@ -253,6 +288,11 @@ model StudentProfile {
   enrollments      Enrollment[]
   targetedInvites  ClassInvitation[]  @relation("ProfileTargetedInvitations")
   resolvedRequests ClassJoinRequest[] @relation("ProfileResolvedJoinRequests")
+  materialShares   MaterialShare[]
+  materialViewLogs MaterialViewLog[]
+  assignmentTargets    AssignmentTarget[]
+  assignmentExtensions AssignmentExtension[]
+  submissions          Submission[]
 
   @@unique([id, ownerTutorId])
   @@unique([ownerTutorId, userId])
@@ -280,6 +320,7 @@ model Enrollment {
   class          Class          @relation(fields: [classId, ownerTutorId], references: [id, ownerTutorId], onDelete: Restrict)
   studentProfile StudentProfile @relation(fields: [studentProfileId, ownerTutorId], references: [id, ownerTutorId], onDelete: Restrict)
   removedBy      User?          @relation("TutorRemovedEnrollments", fields: [removedById], references: [id], onDelete: SetNull)
+  submissions    Submission[]
 
   @@unique([classId, studentProfileId])
   @@unique([id, ownerTutorId])
@@ -357,4 +398,511 @@ model AuditEvent {
   @@index([module, targetType, targetId, createdAt])
   @@index([actorUserId, createdAt])
   @@map("audit_events")
+}
+
+enum MaterialType {
+  DOCUMENT
+  IMAGE
+  AUDIO
+  FLASHCARD_SET
+  LESSON_PLAN
+  WORKSHEET
+}
+
+enum MaterialShareTargetType {
+  CLASS
+  STUDENT
+}
+
+model MaterialFolder {
+  id           String           @id @default(cuid())
+  ownerTutorId String           @map("owner_tutor_id")
+  name         String
+  parentId     String?          @map("parent_id")
+  color        String?
+  orderIndex   Int              @default(0) @map("order_index")
+  createdAt    DateTime         @default(now()) @map("created_at")
+  updatedAt    DateTime         @updatedAt @map("updated_at")
+
+  ownerTutor   User             @relation("TutorMaterialFolders", fields: [ownerTutorId], references: [id], onDelete: Cascade)
+  parentFolder MaterialFolder?  @relation("FolderHierarchy", fields: [parentId], references: [id], onDelete: Cascade)
+  subfolders   MaterialFolder[] @relation("FolderHierarchy")
+  materials    Material[]
+
+  @@index([ownerTutorId, parentId])
+  @@map("material_folders")
+}
+
+model Material {
+  id               String           @id @default(cuid())
+  ownerTutorId     String           @map("owner_tutor_id")
+  folderId         String?          @map("folder_id")
+  title            String
+  titleEn          String?          @map("title_en")
+  description      String?          @db.Text
+  materialType     MaterialType     @map("material_type")
+  subjectCode      SubjectCode      @default(ENGLISH) @map("subject_code")
+  gradeLevel       String           @default("ALL") @map("grade_level")
+  proficiencyLevel ProficiencyLevel @default(UNSPECIFIED) @map("proficiency_level")
+  tags             String[]         @default([])
+  fileUrl          String?          @map("file_url")
+  fileName         String?          @map("file_name")
+  fileSize         Int?             @map("file_size")
+  mimeType         String?          @map("mime_type")
+  isFavorite       Boolean          @default(false) @map("is_favorite")
+  viewCount        Int              @default(0) @map("view_count")
+  metadata         Json?
+  createdAt        DateTime         @default(now()) @map("created_at")
+  updatedAt        DateTime         @updatedAt @map("updated_at")
+
+  ownerTutor   User              @relation("TutorOwnedMaterials", fields: [ownerTutorId], references: [id], onDelete: Cascade)
+  folder       MaterialFolder?   @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  shares       MaterialShare[]
+  viewLogs     MaterialViewLog[]
+  flashcardSet FlashcardSet?
+  attachment   Attachment?
+
+  @@index([ownerTutorId, folderId, createdAt(sort: Desc)])
+  @@index([ownerTutorId, materialType])
+  @@index([ownerTutorId, isFavorite])
+  @@index([ownerTutorId, subjectCode, proficiencyLevel])
+  @@map("materials")
+}
+
+model MaterialShare {
+  id                     String                  @id @default(cuid())
+  materialId             String                  @map("material_id")
+  ownerTutorId           String                  @map("owner_tutor_id")
+  targetType             MaterialShareTargetType @map("target_type")
+  targetClassId          String?                 @map("target_class_id")
+  targetStudentProfileId String?                 @map("target_student_profile_id")
+  sharedAt               DateTime                @default(now()) @map("shared_at")
+  revokedAt              DateTime?               @map("revoked_at")
+  createdById            String                  @map("created_by_id")
+
+  material             Material        @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  targetClass          Class?          @relation(fields: [targetClassId], references: [id], onDelete: Cascade)
+  targetStudentProfile StudentProfile? @relation(fields: [targetStudentProfileId], references: [id], onDelete: Cascade)
+  createdBy            User            @relation("MaterialShareCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([materialId, revokedAt])
+  @@index([targetClassId, revokedAt])
+  @@index([targetStudentProfileId, revokedAt])
+  @@index([ownerTutorId, sharedAt(sort: Desc)])
+  @@map("material_shares")
+}
+
+model MaterialViewLog {
+  id                  String          @id @default(cuid())
+  materialId          String          @map("material_id")
+  viewerUserId        String          @map("viewer_user_id")
+  studentProfileId    String?         @map("student_profile_id")
+  viewedAt            DateTime        @default(now()) @map("viewed_at")
+  viewDurationSeconds Int?            @map("view_duration_seconds")
+
+  material       Material        @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  viewerUser     User            @relation("MaterialViewerLogs", fields: [viewerUserId], references: [id], onDelete: Cascade)
+  studentProfile StudentProfile? @relation(fields: [studentProfileId], references: [id], onDelete: SetNull)
+
+  @@index([materialId, viewedAt(sort: Desc)])
+  @@index([viewerUserId, viewedAt(sort: Desc)])
+  @@map("material_view_logs")
+}
+
+model FlashcardSet {
+  id               String           @id @default(cuid())
+  ownerTutorId     String           @map("owner_tutor_id")
+  materialId       String?          @unique @map("material_id")
+  title            String
+  description      String?          @db.Text
+  subjectCode      SubjectCode      @default(ENGLISH) @map("subject_code")
+  gradeLevel       String           @default("ALL") @map("grade_level")
+  proficiencyLevel ProficiencyLevel @default(UNSPECIFIED) @map("proficiency_level")
+  isPublic         Boolean          @default(false) @map("is_public")
+  createdAt        DateTime         @default(now()) @map("created_at")
+  updatedAt        DateTime         @updatedAt @map("updated_at")
+
+  ownerTutor User            @relation("TutorFlashcardSets", fields: [ownerTutorId], references: [id], onDelete: Cascade)
+  material   Material?       @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  cards      FlashcardItem[]
+
+  @@index([ownerTutorId, createdAt(sort: Desc)])
+  @@map("flashcard_sets")
+}
+
+model FlashcardItem {
+  id         String   @id @default(cuid())
+  setId      String   @map("set_id")
+  term       String
+  definition String   @db.Text
+  phonetic   String?
+  example    String?  @db.Text
+  audioUrl   String?  @map("audio_url")
+  imageUrl   String?  @map("image_url")
+  orderIndex Int      @default(0) @map("order_index")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  set FlashcardSet @relation(fields: [setId], references: [id], onDelete: Cascade)
+
+  @@index([setId, orderIndex])
+  @@map("flashcard_items")
+}
+
+model LessonPlan {
+  id                  String      @id @default(cuid())
+  ownerTutorId        String      @map("owner_tutor_id")
+  classId             String?     @map("class_id")
+  title               String
+  topic               String?
+  subjectCode         SubjectCode @default(ENGLISH) @map("subject_code")
+  gradeLevel          String      @default("ALL") @map("grade_level")
+  durationMinutes     Int         @default(60) @map("duration_minutes")
+  objectives          String[]    @default([])
+  timelineStages      Json?       @map("timeline_stages")
+  attachedMaterialIds String[]    @default([]) @map("attached_material_ids")
+  notes               String?     @db.Text
+  createdAt           DateTime    @default(now()) @map("created_at")
+  updatedAt           DateTime    @updatedAt @map("updated_at")
+
+  ownerTutor User   @relation("TutorLessonPlans", fields: [ownerTutorId], references: [id], onDelete: Cascade)
+  class      Class? @relation(fields: [classId], references: [id], onDelete: SetNull)
+
+  @@index([ownerTutorId, createdAt(sort: Desc)])
+  @@index([classId])
+  @@map("lesson_plans")
+}
+
+enum AttachmentScanStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+model Attachment {
+  id                  String               @id @default(cuid())
+  uploadedById        String               @map("uploaded_by_id")
+  materialId          String?              @unique @map("material_id")
+  assignmentVersionId String?              @map("assignment_version_id")
+  submissionId        String?              @map("submission_id")
+  objectKey           String               @unique @map("object_key")
+  fileName            String               @map("file_name")
+  detectedMimeType    String               @map("detected_mime_type")
+  sizeBytes           Int                  @map("size_bytes")
+  checksumSha256      String               @map("checksum_sha256")
+  status              AttachmentScanStatus @default(VERIFIED)
+  createdAt           DateTime             @default(now()) @map("created_at")
+
+  uploadedBy        User               @relation("UserUploadedAttachments", fields: [uploadedById], references: [id], onDelete: Cascade)
+  material          Material?          @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  assignmentVersion AssignmentVersion? @relation(fields: [assignmentVersionId], references: [id], onDelete: Cascade)
+  submission        Submission?        @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+
+  @@index([uploadedById, createdAt(sort: Desc)])
+  @@index([assignmentVersionId])
+  @@index([submissionId])
+  @@map("attachments")
+}
+
+model AssessmentUploadStaging {
+  id               String               @id @default(cuid())
+  uploadedById     String               @map("uploaded_by_id")
+  purpose          String
+  objectKey        String               @unique @map("object_key")
+  fileName         String               @map("file_name")
+  detectedMimeType String               @map("detected_mime_type")
+  sizeBytes        Int                  @map("size_bytes")
+  checksumSha256   String               @map("checksum_sha256")
+  status           AttachmentScanStatus @default(VERIFIED)
+  expiresAt        DateTime             @map("expires_at")
+  createdAt        DateTime             @default(now()) @map("created_at")
+
+  uploadedBy User @relation("UserAssessmentUploadStagings", fields: [uploadedById], references: [id], onDelete: Cascade)
+
+  @@index([uploadedById, createdAt(sort: Desc)])
+  @@index([expiresAt])
+  @@map("assessment_upload_stagings")
+}
+
+model IdempotencyRecord {
+  id             String   @id @default(cuid())
+  actorUserId    String   @map("actor_user_id")
+  operation      String
+  idempotencyKey String   @map("idempotency_key")
+  requestHash    String   @map("request_hash")
+  resultRef      String   @map("result_ref")
+  expiresAt      DateTime @map("expires_at")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  actorUser User @relation("ActorIdempotencyRecords", fields: [actorUserId], references: [id], onDelete: Cascade)
+
+  @@unique([actorUserId, operation, idempotencyKey])
+  @@index([expiresAt])
+  @@map("idempotency_records")
+}
+
+enum ExamStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+enum QuestionType {
+  MCQ_SINGLE
+  MCQ_MULTIPLE
+  FILL_BLANK
+  MATCHING
+  ORDERING
+  TRUE_FALSE
+  WRITING
+  LISTENING
+  SPEAKING
+  READING_COMPREHENSION
+  FLASHCARD
+}
+
+enum AssignmentStatus {
+  DRAFT
+  SCHEDULED
+  PUBLISHED
+  ARCHIVED
+}
+
+enum AssignmentTargetScope {
+  CLASS
+  INDIVIDUAL_STUDENTS
+}
+
+enum LateSubmissionPolicy {
+  ALLOW_LATE
+  REJECT_LATE
+}
+
+enum SubmissionSource {
+  STUDENT
+  TUTOR
+}
+
+enum SubmissionTimingStatus {
+  NOT_SUBMITTED
+  ON_TIME
+  LATE
+}
+
+enum GradingStatus {
+  UNGRADED
+  AUTO_GRADED
+  PARTIALLY_GRADED
+  GRADED
+  RETURNED_FOR_REVISION
+}
+
+model Exam {
+  id               String           @id @default(cuid())
+  ownerTutorId     String           @map("owner_tutor_id")
+  title            String
+  description      String?          @db.Text
+  subjectCode      SubjectCode      @default(ENGLISH) @map("subject_code")
+  gradeLevel       String           @default("ALL") @map("grade_level")
+  proficiencyLevel ProficiencyLevel @default(UNSPECIFIED) @map("proficiency_level")
+  tags             String[]         @default([])
+  status           ExamStatus       @default(ACTIVE)
+  archivedAt       DateTime?        @map("archived_at")
+  createdAt        DateTime         @default(now()) @map("created_at")
+  updatedAt        DateTime         @updatedAt @map("updated_at")
+
+  ownerTutor  User           @relation("TutorOwnedExams", fields: [ownerTutorId], references: [id], onDelete: Cascade)
+  questions   ExamQuestion[]
+  assignments Assignment[]
+
+  @@index([ownerTutorId, status, createdAt(sort: Desc)])
+  @@index([ownerTutorId, subjectCode, proficiencyLevel])
+  @@map("exams")
+}
+
+model ExamQuestion {
+  id           String       @id @default(cuid())
+  examId       String       @map("exam_id")
+  position     Int
+  questionType QuestionType @map("question_type")
+  prompt       String       @db.Text
+  points       Decimal      @db.Decimal(8, 2)
+  explanation  String?      @db.Text
+  rubric       String?      @db.Text
+  metadata     Json?
+  createdAt    DateTime     @default(now()) @map("created_at")
+  updatedAt    DateTime     @updatedAt @map("updated_at")
+
+  exam    Exam             @relation(fields: [examId], references: [id], onDelete: Cascade)
+  options QuestionOption[]
+
+  @@unique([examId, position])
+  @@index([examId])
+  @@map("exam_questions")
+}
+
+model QuestionOption {
+  id         String  @id @default(cuid())
+  questionId String  @map("question_id")
+  position   Int
+  text       String  @db.Text
+  imageUrl   String? @map("image_url")
+  isCorrect  Boolean @default(false) @map("is_correct")
+
+  question ExamQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([questionId, position])
+  @@map("question_options")
+}
+
+model Assignment {
+  id                 String                @id @default(cuid())
+  ownerTutorId       String                @map("owner_tutor_id")
+  classId            String                @map("class_id")
+  sourceExamId       String?               @map("source_exam_id")
+  currentVersionId   String?               @unique @map("current_version_id")
+  title              String
+  instructions       String?               @db.Text
+  subjectCode        SubjectCode           @default(ENGLISH) @map("subject_code")
+  status             AssignmentStatus      @default(DRAFT)
+  targetScope        AssignmentTargetScope @default(CLASS) @map("target_scope")
+  openAt             DateTime?             @map("open_at")
+  dueAt              DateTime              @map("due_at")
+  scheduledPublishAt DateTime?             @map("scheduled_publish_at")
+  publishedAt        DateTime?             @map("published_at")
+  latePolicy         LateSubmissionPolicy  @default(ALLOW_LATE) @map("late_policy")
+  allowResubmission  Boolean               @default(false) @map("allow_resubmission")
+  maxPointsOverride  Decimal?              @map("max_points_override") @db.Decimal(8, 2)
+  draftQuestions     Json?                 @map("draft_questions")
+  draftAttachmentIds String[]              @default([]) @map("draft_attachment_ids")
+  draftMaterialIds   String[]              @default([]) @map("draft_material_ids")
+  gradesPublishedAt  DateTime?             @map("grades_published_at")
+  publishAnswerKey   Boolean               @default(false) @map("publish_answer_key")
+  archivedAt         DateTime?             @map("archived_at")
+  createdAt          DateTime              @default(now()) @map("created_at")
+  updatedAt          DateTime              @updatedAt @map("updated_at")
+
+  ownerTutor     User                  @relation("TutorOwnedAssignments", fields: [ownerTutorId], references: [id], onDelete: Cascade)
+  class          Class                 @relation(fields: [classId, ownerTutorId], references: [id, ownerTutorId], onDelete: Cascade)
+  sourceExam     Exam?                 @relation(fields: [sourceExamId], references: [id], onDelete: SetNull)
+  currentVersion AssignmentVersion?    @relation("CurrentAssignmentVersion", fields: [currentVersionId], references: [id], onDelete: SetNull)
+  versions       AssignmentVersion[]   @relation("AssignmentVersions")
+  targets        AssignmentTarget[]
+  extensions     AssignmentExtension[]
+  submissions    Submission[]
+
+  @@index([ownerTutorId, status, dueAt(sort: Asc)])
+  @@index([classId, status, dueAt(sort: Asc)])
+  @@index([status, scheduledPublishAt])
+  @@map("assignments")
+}
+
+model AssignmentVersion {
+  id                        String   @id @default(cuid())
+  assignmentId              String   @map("assignment_id")
+  versionNumber             Int      @map("version_number")
+  title                     String
+  instructions              String?  @db.Text
+  questionsSnapshot         Json     @map("questions_snapshot")
+  attachedMaterialSnapshots Json     @map("attached_material_snapshots")
+  totalPoints               Decimal  @map("total_points") @db.Decimal(8, 2)
+  publishedAt               DateTime @default(now()) @map("published_at")
+
+  assignment           Assignment  @relation("AssignmentVersions", fields: [assignmentId], references: [id], onDelete: Cascade)
+  currentForAssignment Assignment? @relation("CurrentAssignmentVersion")
+  attachments          Attachment[]
+  submissions          Submission[]
+
+  @@unique([assignmentId, versionNumber])
+  @@map("assignment_versions")
+}
+
+model AssignmentTarget {
+  id               String   @id @default(cuid())
+  assignmentId     String   @map("assignment_id")
+  studentProfileId String   @map("student_profile_id")
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  assignment     Assignment     @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  studentProfile StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+
+  @@unique([assignmentId, studentProfileId])
+  @@index([studentProfileId])
+  @@map("assignment_targets")
+}
+
+model AssignmentExtension {
+  id               String   @id @default(cuid())
+  assignmentId     String   @map("assignment_id")
+  studentProfileId String   @map("student_profile_id")
+  extendedDueAt    DateTime @map("extended_due_at")
+  reason           String?  @db.Text
+  grantedById      String   @map("granted_by_id")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  assignment     Assignment     @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  studentProfile StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+  grantedBy      User           @relation("TutorGrantedExtensions", fields: [grantedById], references: [id], onDelete: Restrict)
+
+  @@unique([assignmentId, studentProfileId])
+  @@index([studentProfileId])
+  @@map("assignment_extensions")
+}
+
+model Submission {
+  id               String                 @id @default(cuid())
+  assignmentId     String                 @map("assignment_id")
+  versionId        String                 @map("version_id")
+  enrollmentId     String                 @map("enrollment_id")
+  studentProfileId String                 @map("student_profile_id")
+  attemptNumber    Int                    @default(1) @map("attempt_number")
+  isLatest         Boolean                @default(true) @map("is_latest")
+  source           SubmissionSource
+  enteredByUserId  String                 @map("entered_by_user_id")
+  timingStatus     SubmissionTimingStatus @map("timing_status")
+  gradingStatus    GradingStatus          @default(UNGRADED) @map("grading_status")
+  submittedAt      DateTime               @default(now()) @map("submitted_at")
+  submissionNote   String?                @map("submission_note") @db.Text
+  totalScore       Decimal?               @map("total_score") @db.Decimal(8, 2)
+  maxPoints        Decimal                @map("max_points") @db.Decimal(8, 2)
+  overallFeedback  String?                @map("overall_feedback") @db.Text
+  gradedAt         DateTime?              @map("graded_at")
+  gradedById       String?                @map("graded_by_id")
+  gradePublishedAt DateTime?              @map("grade_published_at")
+  createdAt        DateTime               @default(now()) @map("created_at")
+  updatedAt        DateTime               @updatedAt @map("updated_at")
+
+  assignment     Assignment        @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  version        AssignmentVersion @relation(fields: [versionId], references: [id], onDelete: Restrict)
+  enrollment     Enrollment        @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  studentProfile StudentProfile    @relation(fields: [studentProfileId], references: [id], onDelete: Restrict)
+  enteredBy      User              @relation("ActorEnteredSubmissions", fields: [enteredByUserId], references: [id], onDelete: Restrict)
+  gradedBy       User?             @relation("TutorGradedSubmissions", fields: [gradedById], references: [id], onDelete: SetNull)
+  answers        SubmissionAnswer[]
+  attachments    Attachment[]
+
+  @@unique([assignmentId, enrollmentId, attemptNumber])
+  @@index([assignmentId, enrollmentId, isLatest])
+  @@index([studentProfileId, submittedAt(sort: Desc)])
+  @@map("submissions")
+}
+
+model SubmissionAnswer {
+  id            String   @id @default(cuid())
+  submissionId  String   @map("submission_id")
+  questionId    String   @map("question_id")
+  answerPayload Json     @map("answer_payload")
+  isCorrect     Boolean? @map("is_correct")
+  autoGraded    Boolean  @default(false) @map("auto_graded")
+  awardedScore  Decimal? @map("awarded_score") @db.Decimal(8, 2)
+  maxPoints     Decimal  @map("max_points") @db.Decimal(8, 2)
+  feedback      String?  @db.Text
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  submission Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+
+  @@unique([submissionId, questionId])
+  @@index([submissionId])
+  @@map("submission_answers")
 }

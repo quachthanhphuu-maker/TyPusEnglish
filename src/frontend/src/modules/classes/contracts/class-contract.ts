@@ -286,6 +286,40 @@ export interface IssuedDirectInviteDTO {
   expiresAt: string;
 }
 
+export interface ActiveDirectInviteSummaryDTO {
+  invitationId: string;
+  recipientEmail: string;
+  targetProfileId: string | null;
+  targetProfileName: string | null;
+  expiresAt: string;
+  createdAt: string;
+}
+
+export type DirectInvitationPreviewStatus =
+  | 'VALID'
+  | 'INVALID_OR_EXPIRED'
+  | 'REVOKED'
+  | 'ALREADY_REDEEMED'
+  | 'CLASS_ARCHIVED';
+
+export type DirectInvitationViewerState =
+  | 'UNAUTHENTICATED'
+  | 'EMAIL_UNVERIFIED'
+  | 'EMAIL_MISMATCH'
+  | 'READY_TO_REDEEM';
+
+export interface DirectInvitationPreviewDTO {
+  status: DirectInvitationPreviewStatus;
+  viewerState: DirectInvitationViewerState;
+  className: string | null;
+  subjectCode: SubjectCode | null;
+  customSubjectLabel: string | null;
+  gradeLevel: string | null;
+  tutorName: string | null;
+  recipientEmailHint: string | null;
+  expiresAt: string | null;
+}
+
 export interface IssuedClassCodeDTO {
   invitationId: string;
   joinCode: string;

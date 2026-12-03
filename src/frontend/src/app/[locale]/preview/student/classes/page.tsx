@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { MOCK_CLASSES } from '@/mocks/data';
+import { SYNTHETIC_STUDENT_CLASSES } from '@/modules/dashboards/lib/classes-ui-helpers';
 import { StudentClassesView } from '@/modules/dashboards/components/student-classes-view';
 
 export default function StudentPreviewClassesPage({
@@ -17,7 +17,7 @@ export default function StudentPreviewClassesPage({
     <StudentClassesView
       locale={locale}
       basePath={`/${locale}/preview/student`}
-      classes={MOCK_CLASSES.slice(0, 2)}
+      classes={SYNTHETIC_STUDENT_CLASSES}
     />
   );
 }
