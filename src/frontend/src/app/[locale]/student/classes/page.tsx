@@ -1,5 +1,7 @@
+import { listStudentClassesQuery } from '@/modules/classes/queries';
 import { StudentClassesView } from '@/modules/dashboards/components/student-classes-view';
-import { studentService } from '@/services/api-client';
+
+export const dynamic = 'force-dynamic';
 
 export default async function StudentClassesPage({
   params,
@@ -7,9 +9,9 @@ export default async function StudentClassesPage({
   params: { locale: string };
 }) {
   const locale = params.locale === 'en' ? 'en' : 'vi';
-  const classes = await studentService
-    .getStudentClasses({ includeArchived: false })
-    .catch(() => []);
+  const classes = await listStudentClassesQuery({ includeArchived: false }).catch(
+    () => [],
+  );
 
   return (
     <StudentClassesView

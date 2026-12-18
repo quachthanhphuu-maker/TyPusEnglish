@@ -22,12 +22,12 @@ import {
 } from 'lucide-react';
 import { Logo } from '@/components/brand/logo';
 import type {
+  ClassCodeInvitationPreviewDTO,
   DirectInvitationPreviewDTO,
-  SubmittedJoinRequestDTO,
 } from '@/modules/classes/contracts/class-contract';
 import {
+  joinClassByCodeAction,
   redeemDirectInvitationAction,
-  submitClassCodeJoinAction,
 } from '@/modules/classes/actions';
 
 interface InviteViewerInfo {
@@ -41,6 +41,7 @@ interface InviteClientProps {
   token: string;
   initialCode?: string;
   preview: DirectInvitationPreviewDTO | null;
+  codePreview?: ClassCodeInvitationPreviewDTO | null;
   viewer: InviteViewerInfo;
 }
 
@@ -49,6 +50,7 @@ export function InviteClient({
   token,
   initialCode = '',
   preview,
+  codePreview = null,
   viewer,
 }: InviteClientProps) {
   const router = useRouter();
@@ -67,10 +69,11 @@ export function InviteClient({
 
   // Class code join state
   const [joinCode, setJoinCode] = React.useState(initialCode);
+  const [fullName, setFullName] = React.useState(viewer.name ?? '');
+  const [contactPhone, setContactPhone] = React.useState('');
   const [studentNote, setStudentNote] = React.useState('');
   const [submittingCode, setSubmittingCode] = React.useState(false);
-  const [submittedRequest, setSubmittedRequest] =
-    React.useState<SubmittedJoinRequestDTO | null>(null);
+  const [joinedByCodeSuccess, setJoinedByCodeSuccess] = React.useState(false);
   const [codeError, setCodeError] = React.useState<string | null>(null);
 
   const returnPath = token
@@ -79,7 +82,7 @@ export function InviteClient({
       ? `/${locale}/invite?code=${encodeURIComponent(joinCode.trim())}`
       : `/${locale}/invite`;
   const loginHref = `/${locale}/login?callbackUrl=${encodeURIComponent(returnPath)}`;
-  const registerHref = `/${locale}/register`;
+  const registerHref = `/${locale}/register?callbackUrl=${encodeURIComponent(returnPath)}`;
 
   const formatDate = (iso: string | null) => {
     if (!iso) return null;
@@ -106,6 +109,7 @@ export function InviteClient({
       const target =
         result.data.redirectPath || `/${locale}/student/classes/${result.data.classId}`;
       router.push(target);
+      router.refresh();
     } catch {
       setDirectError(tClasses('errors.INTERNAL_ERROR'));
     } finally {
@@ -123,15 +127,24 @@ export function InviteClient({
     setSubmittingCode(true);
     setCodeError(null);
     try {
-      const result = await submitClassCodeJoinAction({
-        code: joinCode.trim(),
-        studentNote: studentNote.trim() || null,
-      });
+      const result = await joinClassByCodeAction(
+        {
+          code: joinCode.trim(),
+          fullName: fullName.trim() || null,
+          contactPhone: contactPhone.trim() || null,
+          studentNote: studentNote.trim() || null,
+        },
+        locale,
+      );
       if (!result.success) {
         setCodeError(tClasses(`errors.${result.errorCode}`));
         return;
       }
-      setSubmittedRequest(result.data);
+      setJoinedByCodeSuccess(true);
+      const target =
+        result.data.redirectPath || `/${locale}/student/classes/${result.data.classId}`;
+      router.push(target);
+      router.refresh();
     } catch {
       setCodeError(tClasses('errors.INTERNAL_ERROR'));
     } finally {
@@ -450,8 +463,72 @@ export function InviteClient({
     );
   };
 
+  const renderCodePreviewCard = (data: ClassCodeInvitationPreviewDTO) => {
+    if (!data.className) {
+      return (
+        <div
+          role="alert"
+          className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs text-amber-200"
+        >
+          {tInvite('invalidOrExpiredDescription')}
+        </div>
+      );
+    }
+
+    const subjectLabel =
+      data.subjectCode === 'OTHER' && data.customSubjectLabel
+        ? data.customSubjectLabel
+        : data.subjectCode
+          ? tClasses(`subjects.${data.subjectCode}`)
+          : null;
+
+    return (
+      <div className="rounded-xl border border-[#243244] bg-[#0B131E] p-5 space-y-2.5">
+        <p className="text-[11px] font-bold uppercase tracking-wider text-[#38BDF8]">
+          {tInvite('previewCardTitle')}
+        </p>
+        <h2 className="text-xl font-extrabold text-white">{data.className}</h2>
+        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-300">
+          {subjectLabel && (
+            <span className="rounded-full bg-violet-400/15 px-2.5 py-0.5 font-semibold text-violet-200">
+              {subjectLabel}
+            </span>
+          )}
+          {data.gradeLevel && (
+            <span className="rounded-full border border-[#1E293B] bg-[#131E2B] px-2.5 py-0.5">
+              {tInvite('gradeLabel', { grade: data.gradeLevel })}
+            </span>
+          )}
+          {data.classType && (
+            <span className="rounded-full border border-[#1E293B] bg-[#131E2B] px-2.5 py-0.5 font-semibold text-[#38BDF8]">
+              {tClasses(`classTypes.${data.classType}`)}
+            </span>
+          )}
+          {data.tutorName && (
+            <span className="rounded-full border border-[#1E293B] bg-[#131E2B] px-2.5 py-0.5 font-medium text-sky-200">
+              {tInvite('tutorBy', { name: data.tutorName })}
+            </span>
+          )}
+        </div>
+        {data.revoked && (
+          <p className="text-xs font-semibold text-rose-300">{tInvite('revokedDescription')}</p>
+        )}
+        {!data.revoked && data.expired && (
+          <p className="text-xs font-semibold text-amber-300">
+            {tInvite('invalidOrExpiredDescription')}
+          </p>
+        )}
+        {!data.revoked && !data.expired && data.isFull && (
+          <p className="text-xs font-semibold text-amber-300">
+            {tClasses('errors.CLASS_CAPACITY_REACHED')}
+          </p>
+        )}
+      </div>
+    );
+  };
+
   const renderCodeContent = () => {
-    if (submittedRequest) {
+    if (joinedByCodeSuccess) {
       return (
         <div
           role="status"
@@ -459,10 +536,10 @@ export function InviteClient({
         >
           <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-300" aria-hidden="true" />
           <h2 className="text-lg font-extrabold text-white">
-            {tInvite('codeSubmittedTitle')}
+            {tInvite('redeemSuccessTitle')}
           </h2>
-          <p className="mx-auto max-w-md text-xs text-slate-300">
-            {tInvite('codeSubmittedDescription')}
+          <p className="mx-auto max-w-md text-xs text-emerald-200">
+            {tInvite('redeemSuccessRedirecting')}
           </p>
           <Link
             href={`/${locale}/student/classes`}
@@ -485,6 +562,8 @@ export function InviteClient({
             {tInvite('codeSectionDescription')}
           </p>
         </div>
+
+        {codePreview && renderCodePreviewCard(codePreview)}
 
         {codeError && (
           <div
@@ -515,24 +594,6 @@ export function InviteClient({
               </Link>
             </div>
           </div>
-        ) : !viewer.email ? (
-          <div
-            role="alert"
-            className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-5 space-y-3"
-          >
-            <p className="text-xs font-semibold text-amber-200">
-              {tInvite('emailUnverifiedTitle')}
-            </p>
-            <p className="text-xs text-slate-300">
-              {tInvite('emailUnverifiedDescription')}
-            </p>
-            <Link
-              href={`/${locale}/account-security`}
-              className="inline-flex h-9 items-center rounded-xl bg-[#0EA5E9] px-4 text-xs font-bold text-white hover:bg-[#0284C7]"
-            >
-              {tInvite('goToAccountSecurity')}
-            </Link>
-          </div>
         ) : (
           <form onSubmit={handleCodeSubmit} className="space-y-4">
             <div>
@@ -550,13 +611,43 @@ export function InviteClient({
               />
             </div>
 
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className="block text-xs font-semibold text-slate-300">
+                  {isEn ? 'Full name *' : 'Họ và tên *'}
+                </label>
+                <input
+                  type="text"
+                  required
+                  maxLength={120}
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  placeholder={isEn ? 'Enter your full name' : 'Nhập họ và tên của bạn'}
+                  className="mt-1.5 h-10 w-full rounded-xl border border-[#1E293B] bg-[#0B131E] px-3 text-xs text-white placeholder:text-slate-500 outline-none focus:border-[#0EA5E9]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-300">
+                  {isEn ? 'Phone number (optional)' : 'Số điện thoại (tùy chọn)'}
+                </label>
+                <input
+                  type="tel"
+                  maxLength={20}
+                  value={contactPhone}
+                  onChange={(e) => setContactPhone(e.target.value)}
+                  placeholder={isEn ? 'e.g. 0901234567' : 'VD: 0901234567'}
+                  className="mt-1.5 h-10 w-full rounded-xl border border-[#1E293B] bg-[#0B131E] px-3 text-xs text-white placeholder:text-slate-500 outline-none focus:border-[#0EA5E9]"
+                />
+              </div>
+            </div>
+
             <div>
               <label className="block text-xs font-semibold text-slate-300">
                 {tInvite('studentNoteLabel')}
               </label>
               <textarea
                 rows={3}
-                maxLength={500}
+                maxLength={300}
                 value={studentNote}
                 onChange={(e) => setStudentNote(e.target.value)}
                 placeholder={tInvite('studentNotePlaceholder')}
@@ -566,12 +657,21 @@ export function InviteClient({
 
             <button
               type="submit"
-              disabled={submittingCode || !joinCode.trim()}
+              disabled={
+                submittingCode ||
+                !joinCode.trim() ||
+                !fullName.trim() ||
+                Boolean(codePreview && !codePreview.valid)
+              }
               className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#0EA5E9] px-5 text-xs font-bold text-white transition-colors hover:bg-[#0284C7] disabled:opacity-50 sm:w-auto"
             >
               <KeyRound className="h-4 w-4" />
               <span>
-                {submittingCode ? tInvite('submittingCode') : tInvite('submitCodeBtn')}
+                {submittingCode
+                  ? tInvite('submittingCode')
+                  : isEn
+                    ? 'Join class'
+                    : 'Tham gia lớp học'}
               </span>
             </button>
           </form>

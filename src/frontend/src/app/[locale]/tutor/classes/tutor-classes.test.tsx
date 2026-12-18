@@ -5,6 +5,10 @@ import { describe, expect, it, vi } from 'vitest';
 import enMessages from '../../../../../messages/en.json';
 import viMessages from '../../../../../messages/vi.json';
 
+vi.mock('@/components/tutor/class-assignments-section', () => ({
+  ClassAssignmentsSection: () => <div data-testid="class-assignments-section" />,
+}));
+
 vi.mock('next/navigation', () => ({
   useRouter: () => ({
     push: vi.fn(),
@@ -42,7 +46,7 @@ import { TutorClassDetailClient } from './[classId]/tutor-class-detail-client';
 import { TutorStudentsClient } from '../students/tutor-students-client';
 
 describe('Tutor Classes, Class Detail, and Student Profiles UI', () => {
-  it('renders active and archived classes with proficiency badges, tags, and pending request counts', () => {
+  it('renders active and archived classes with simplified fields, invite link button, and pending request counts', () => {
     const html = renderToStaticMarkup(
       <NextIntlClientProvider locale="en" timeZone="Asia/Ho_Chi_Minh" messages={enMessages}>
         <TutorClassesClient
@@ -52,12 +56,11 @@ describe('Tutor Classes, Class Detail, and Student Profiles UI', () => {
       </NextIntlClientProvider>,
     );
 
-    expect(html).toContain('Advanced English Communication 1:1');
-    expect(html).toContain('Mathematics &amp; Logical Thinking 10A');
-    expect(html).toContain('IELTS 6.5');
-    expect(html).toContain('Upper-Intermediate (B2)');
+    expect(html).toContain(SYNTHETIC_TUTOR_CLASSES[0].name);
+    expect(html).toContain('Toán Học &amp; Tư Duy Logic 10A');
+    expect(html).toContain('Invite link');
     expect(html).toContain('1 pending');
-    expect(html).toContain('href="/en/tutor/classes/cls_01"');
+    expect(html).not.toContain('href="/en/tutor/classes/cls_01"');
   });
 
   it('filters tutor classes by status, classType, subjectCode, and search query', () => {
@@ -75,7 +78,7 @@ describe('Tutor Classes, Class Detail, and Student Profiles UI', () => {
     ).toBe('cls_01');
   });
 
-  it('renders SMALL_GROUP class detail with roster, join code controls, and candidate profile linking', () => {
+  it('renders SMALL_GROUP class detail header, navigation links, and assignments section', () => {
     const detail = getSyntheticTutorClassDetail('cls_02')!;
     const joinRequests = getSyntheticClassJoinRequests('cls_02');
 
@@ -91,14 +94,14 @@ describe('Tutor Classes, Class Detail, and Student Profiles UI', () => {
       </NextIntlClientProvider>,
     );
 
-    expect(html).toContain('Trần Gia Bảo');
-    expect(html).toContain('Lê Thảo Nhi');
-    expect(html).toContain('TYP-••9M');
-    expect(html).toContain('Phạm Quốc Khánh');
-    expect(html).toContain('Gắn với hồ sơ thủ công: Trần Gia Bảo (Lớp 10)');
+    expect(html).toContain('Toán Học &amp; Tư Duy Logic 10A');
+    expect(html).toContain('href="/vi/tutor/classes/cls_02/lessons"');
+    expect(html).toContain('href="/vi/tutor/classes/cls_02/reports"');
+    expect(html).toContain('href="/vi/tutor/classes/cls_02/tuition"');
+    expect(html).toContain('data-testid="class-assignments-section"');
   });
 
-  it('enforces 1:1 personal-invite-only notice on ONE_TO_ONE class detail', () => {
+  it('renders ONE_TO_ONE class detail header with invite link button and class workspace links', () => {
     const detail = getSyntheticTutorClassDetail('cls_01')!;
     const invites = getSyntheticDirectInvites('cls_01');
 
@@ -114,13 +117,12 @@ describe('Tutor Classes, Class Detail, and Student Profiles UI', () => {
       </NextIntlClientProvider>,
     );
 
-    expect(html).toContain(
-      '1:1 classes exclusively use personal invite links above',
-    );
-    expect(html).toContain('minh.anh.synthetic@example.test');
+    expect(html).toContain('1:1 Tutoring');
+    expect(html).toContain('Get invite link / code');
+    expect(html).toContain('href="/en/tutor/classes/cls_01/tuition"');
   });
 
-  it('renders TutorStudentsClient with roster filters, learningGoals, private tutorNotes, and enrollments', () => {
+  it('renders TutorStudentsClient with roster filters and student cards', () => {
     const selected = SYNTHETIC_TUTOR_STUDENTS[0];
     const summaries = SYNTHETIC_TUTOR_STUDENTS.map(
       ({ tutorNotes: _n, enrollments: _e, ...rest }) => rest,
@@ -146,7 +148,7 @@ describe('Tutor Classes, Class Detail, and Student Profiles UI', () => {
 
     expect(html).toContain('Nguyễn Minh Anh');
     expect(html).toContain(selected.learningGoals!);
-    expect(html).toContain(selected.tutorNotes!);
-    expect(html).toContain('Tiếng Anh Giao Tiếp Nâng Cao 1-1');
+    expect(html).toContain('Trần Gia Bảo');
+    expect(html).toContain('Lê Thảo Nhi');
   });
 });

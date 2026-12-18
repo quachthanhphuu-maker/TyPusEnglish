@@ -1,17 +1,10 @@
-import { listTutorExamsQuery } from '@/modules/assessments/queries';
-import type { ExamSummaryDTO } from '@/modules/assessments/contracts/assessment-contract';
-import { ExamBankClient } from './exam-bank-client';
+import { redirect } from 'next/navigation';
 
-export default async function TutorAssessmentsPage({
+export default function TutorAssessmentsRedirectPage({
   params,
 }: {
   params: { locale: string };
 }) {
   const locale = params.locale === 'en' ? 'en' : 'vi';
-
-  const exams = await listTutorExamsQuery({ status: 'ALL', limit: 100 }).catch(
-    () => [] as ExamSummaryDTO[],
-  );
-
-  return <ExamBankClient locale={locale} initialExams={exams} />;
+  redirect(`/${locale}/tutor/classes`);
 }

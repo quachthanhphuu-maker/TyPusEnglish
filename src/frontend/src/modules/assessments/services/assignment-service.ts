@@ -9,6 +9,7 @@ import type {
   AssignmentRosterStatsDTO,
   AssignmentStatus,
   CreateAssignmentInput,
+  CreateQuickClassAssignmentInput,
   ExamQuestionAuthorDTO,
   GrantAssignmentExtensionInput,
   PublishAssignmentGradesInput,
@@ -17,6 +18,7 @@ import type {
   TutorAssignmentDetailDTO,
   TutorAssignmentStudentStatusRowDTO,
   TutorAssignmentSummaryDTO,
+  TutorClassAssignmentItemDTO,
   UpdateAssignmentInput,
 } from '../contracts/assessment-contract';
 import { roundScore } from '../lib/auto-grader';
@@ -33,6 +35,7 @@ import {
 import * as repo from '../repositories/assessment-repository';
 import {
   CreateAssignmentSchema,
+  CreateQuickClassAssignmentSchema,
   GrantAssignmentExtensionSchema,
   parseAssessmentOrThrow,
   PublishAssignmentGradesSchema,
@@ -406,6 +409,183 @@ export async function listTutorAssignments(
   await repo.activateDueScheduledAssignments({ ownerTutorId: actor.id });
   const assignments = await repo.findAssignmentsByTutor(actor.id, filters);
   return assignments.map(toTutorAssignmentSummaryDTO);
+}
+
+export function formatQuickAssignmentTitle(dueAt: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const day = pad(dueAt.getDate());
+  const month = pad(dueAt.getMonth() + 1);
+  const year = dueAt.getFullYear();
+  const hours = pad(dueAt.getHours());
+  const minutes = pad(dueAt.getMinutes());
+  return `Bài tập ${day}/${month}/${year} ${hours}:${minutes}`;
+}
+
+export async function listClassAssignmentsForTutor(
+  classId: string,
+  actorOverride?: UserDTO,
+): Promise<TutorClassAssignmentItemDTO[]> {
+  const actor = actorOverride ?? (await requireTutorActor());
+  if (!canAssessment(actor, 'assignment:list:tutor')) {
+    throw new AssessmentDomainError('FORBIDDEN');
+  }
+
+  const normalizedClassId = typeof classId === 'string' ? classId.trim() : '';
+  if (!normalizedClassId) {
+    throw new AssessmentDomainError('VALIDATION_ERROR', {
+      classId: 'CLASS_ID_REQUIRED',
+    });
+  }
+
+  const ownedClass = await repo.findTutorClassWithActiveEnrollments(
+    normalizedClassId,
+    actor.id,
+  );
+  if (!ownedClass) {
+    const existingClass = await prisma.class.findFirst({
+      where: { id: normalizedClassId },
+      select: { id: true, ownerTutorId: true },
+    });
+    if (existingClass && existingClass.ownerTutorId !== actor.id) {
+      throw new AssessmentDomainError('FORBIDDEN');
+    }
+    throw new AssessmentDomainError('CLASS_NOT_FOUND');
+  }
+
+  await repo.activateDueScheduledAssignments({ ownerTutorId: actor.id });
+  const assignments = await repo.findAssignmentsByTutor(actor.id, {
+    classId: normalizedClassId,
+  });
+
+  return assignments.map((assignment) => {
+    const { stats } = computeRosterAndStats(assignment);
+    const versionAttachments = assignment.currentVersion?.attachments ?? [];
+    return {
+      id: assignment.id,
+      classId: assignment.classId,
+      title: assignment.title,
+      status: assignment.status,
+      dueAt: toIsoString(assignment.dueAt),
+      openAt: assignment.openAt ? toIsoString(assignment.openAt) : null,
+      createdAt: toIsoString(assignment.createdAt),
+      publishedAt: assignment.publishedAt ? toIsoString(assignment.publishedAt) : null,
+      submissionCount: stats.submittedOnTimeCount + stats.submittedLateCount,
+      assignedCount: stats.assignedCount,
+      attachments: versionAttachments.map((att: any) => ({
+        id: att.id,
+        fileName: att.fileName,
+        detectedMimeType: att.detectedMimeType,
+        sizeBytes: att.sizeBytes,
+        downloadUrl: `/api/v1/assessments/attachments/${att.id}/download`,
+      })),
+    };
+  });
+}
+
+export async function createQuickClassAssignment(
+  input: CreateQuickClassAssignmentInput,
+  actorOverride?: UserDTO,
+): Promise<TutorAssignmentDetailDTO> {
+  const actor = actorOverride ?? (await requireTutorActor());
+  if (!canAssessment(actor, 'assignment:create')) {
+    throw new AssessmentDomainError('FORBIDDEN');
+  }
+
+  const validated = parseAssessmentOrThrow(CreateQuickClassAssignmentSchema, input);
+
+  const ownedClass = await repo.findTutorClassWithActiveEnrollments(
+    validated.classId,
+    actor.id,
+  );
+  if (!ownedClass) {
+    const existingClass = await prisma.class.findFirst({
+      where: { id: validated.classId },
+      select: { id: true, ownerTutorId: true },
+    });
+    if (existingClass && existingClass.ownerTutorId !== actor.id) {
+      throw new AssessmentDomainError('FORBIDDEN');
+    }
+    throw new AssessmentDomainError('CLASS_NOT_FOUND');
+  }
+  if (ownedClass.status === 'ARCHIVED') {
+    throw new AssessmentDomainError('CLASS_ARCHIVED');
+  }
+
+  const uniqueAttachmentIds = Array.from(new Set(validated.attachmentIds));
+  const now = new Date();
+  const dueAt = new Date(validated.dueAt);
+  const openAt = validated.openAt ? new Date(validated.openAt) : null;
+  const generatedTitle = formatQuickAssignmentTitle(dueAt);
+
+  const createdAssignmentId = await prisma.$transaction(async (tx) => {
+    const assignment = await repo.createAssignmentRecord(
+      {
+        ownerTutorId: actor.id,
+        classId: ownedClass.id,
+        sourceExamId: null,
+        title: generatedTitle,
+        instructions: null,
+        subjectCode: ownedClass.subject,
+        status: 'PUBLISHED',
+        targetScope: 'CLASS',
+        targetStudentProfileIds: [],
+        openAt,
+        dueAt,
+        scheduledPublishAt: null,
+        publishedAt: now,
+        latePolicy: 'ALLOW_LATE',
+        allowResubmission: true,
+        maxPointsOverride: null,
+        draftQuestions: [],
+        draftAttachmentIds: [],
+        draftMaterialIds: [],
+      },
+      tx,
+    );
+
+    const version = await repo.createAssignmentVersionRecord(
+      {
+        assignmentId: assignment.id,
+        versionNumber: 1,
+        title: generatedTitle,
+        instructions: null,
+        questionsSnapshot: [],
+        attachedMaterialSnapshots: [],
+        totalPoints: 100,
+        publishedAt: now,
+      },
+      tx,
+    );
+
+    await bindAttachmentsToOwner(
+      {
+        actorUserId: actor.id,
+        attachmentIds: uniqueAttachmentIds,
+        ownerType: 'ASSIGNMENT_VERSION',
+        ownerId: version.id,
+        allowedPurposes: ['ASSIGNMENT'],
+      },
+      tx,
+    );
+
+    await repo.updateAssignmentCurrentVersion(
+      assignment.id,
+      {
+        currentVersionId: version.id,
+        status: 'PUBLISHED',
+        publishedAt: now,
+      },
+      tx,
+    );
+
+    return assignment.id;
+  });
+
+  const hydrated = await repo.findAssignmentByIdFull(createdAssignmentId, actor.id);
+  if (!hydrated) {
+    throw new AssessmentDomainError('INTERNAL_ERROR');
+  }
+  return toTutorAssignmentDetailDTO(hydrated, actor.id);
 }
 
 export async function getTutorAssignmentDetail(
@@ -882,6 +1062,28 @@ export async function publishTutorAssignment(
         draftAttachmentIds: [],
       },
     });
+
+    if (typeof (tx as any).outboxEvent?.create === 'function') {
+      await tx.outboxEvent.create({
+        data: {
+          topic: 'ASSIGNMENT_PUBLISHED',
+          aggregateType: 'Assignment',
+          aggregateId: existing.id,
+          payload: {
+            assignmentId: existing.id,
+            versionId: version.id,
+            ownerTutorId: actor.id,
+            classId: existing.classId,
+            title: version.title,
+            dueAt: existing.dueAt.toISOString(),
+            targetScope: existing.targetScope,
+            targetStudentProfileIds: existing.targets.map(
+              (t) => t.studentProfileId,
+            ),
+          },
+        },
+      });
+    }
   });
 
   const hydrated = await repo.findAssignmentByIdFull(existing.id, actor.id);
@@ -1110,6 +1312,26 @@ export async function publishAssignmentGrades(
       },
       tx,
     );
+
+    if (
+      eligibleLatestSubmissionIds.length > 0 &&
+      typeof (tx as any).outboxEvent?.create === 'function'
+    ) {
+      await tx.outboxEvent.create({
+        data: {
+          topic: 'GRADES_PUBLISHED',
+          aggregateType: 'Assignment',
+          aggregateId: existing.id,
+          payload: {
+            assignmentId: existing.id,
+            ownerTutorId: actor.id,
+            classId: existing.classId,
+            title: existing.currentVersion?.title ?? existing.title,
+            submissionIds: eligibleLatestSubmissionIds,
+          },
+        },
+      });
+    }
   });
 
   const hydrated = await repo.findAssignmentByIdFull(existing.id, actor.id);

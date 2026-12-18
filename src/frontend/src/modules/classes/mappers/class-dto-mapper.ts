@@ -17,6 +17,7 @@ import type {
   TutorStudentProfileDTO,
   TutorStudentProfileDetailDTO,
 } from '../contracts/class-contract';
+import { buildZaloPhoneUrl } from '../validators/class-validators';
 
 export interface ClassSummarySource {
   id: string;
@@ -32,6 +33,8 @@ export interface ClassSummarySource {
   status: ClassStatus;
   timezone: string;
   archivedAt: Date | null;
+  zaloPhone?: string | null;
+  zaloGroupUrl?: string | null;
   activeStudentCount: number;
   pendingJoinRequestsCount: number;
 }
@@ -116,6 +119,8 @@ export interface StudentEnrollmentViewSource {
     status: ClassStatus;
     description: string | null;
     timezone: string;
+    zaloPhone?: string | null;
+    zaloGroupUrl?: string | null;
     ownerTutor: {
       name: string | null;
       username: string | null;
@@ -148,6 +153,9 @@ export function toTutorClassSummaryDTO(source: ClassSummarySource): TutorClassSu
     status: source.status,
     timezone: source.timezone,
     archivedAt: source.archivedAt ? source.archivedAt.toISOString() : null,
+    zaloPhone: source.zaloPhone ?? null,
+    zaloGroupUrl: source.zaloGroupUrl ?? null,
+    tutorZaloUrl: buildZaloPhoneUrl(source.zaloPhone),
   };
 }
 
@@ -256,6 +264,9 @@ export function toStudentClassSummaryDTO(
     status: source.class.status,
     tutorName: tutorDisplayName,
     joinedAt: source.joinedAt.toISOString(),
+    zaloPhone: source.class.zaloPhone ?? null,
+    zaloGroupUrl: source.class.zaloGroupUrl ?? null,
+    tutorZaloUrl: buildZaloPhoneUrl(source.class.zaloPhone),
   };
 }
 

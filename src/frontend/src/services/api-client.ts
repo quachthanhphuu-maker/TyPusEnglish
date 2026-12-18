@@ -41,10 +41,12 @@ import {
   MOCK_PARENT_CHILDREN,
 } from '@/mocks/data';
 
-// Toggle mock mode through env variable or default to true for Frontend Foundation
+// Strict opt-in mock mode: real PostgreSQL data is used unless NEXT_PUBLIC_USE_MOCK === 'true'
 export const isMockMode = () => {
-  return process.env.NODE_ENV !== 'production' &&
-    process.env.NEXT_PUBLIC_USE_MOCK !== 'false';
+  return (
+    process.env.NODE_ENV !== 'production' &&
+    process.env.NEXT_PUBLIC_USE_MOCK === 'true'
+  );
 };
 
 export const tutorService = {
@@ -223,7 +225,17 @@ export const tutorService = {
       if (classId) return MOCK_LESSONS.filter((l) => l.classId === classId);
       return [...MOCK_LESSONS];
     }
-    throw new Error('Backend API not yet connected');
+    const { getTutorCalendarBundleQuery } = await import('@/modules/lessons/queries');
+    const bundle = await getTutorCalendarBundleQuery(classId ? { classId } : undefined);
+    return bundle.lessons.map((l) => ({
+      id: l.id,
+      classId: l.classId,
+      scheduledAt: l.scheduledStartAt,
+      topic: l.title,
+      attendedCount: l.presentCount + l.lateCount,
+      totalStudents: l.totalStudents,
+      status: l.status === 'POSTPONED' ? 'CANCELLED' : l.status,
+    }));
   },
 
   async getSubmissionsToGrade(): Promise<TutorSubmissionReviewDTO[]> {
@@ -240,7 +252,36 @@ export const tutorService = {
     if (isMockMode()) {
       return MOCK_TUITION[classId] || null;
     }
-    throw new Error('Backend API not yet connected');
+    const { listTutorTuitionChargesQuery } = await import(
+      '@/modules/tuition/queries'
+    );
+    const charges = await listTutorTuitionChargesQuery({ classId });
+    const currency = charges[0]?.currencyCode ?? 'VND';
+    const exponent = charges[0]?.currencyExponent ?? 0;
+    const scale = 10 ** exponent;
+
+    let totalChargedMinor = 0;
+    let totalPaidMinor = 0;
+    let outstandingMinor = 0;
+    let overdueCount = 0;
+
+    for (const c of charges) {
+      totalChargedMinor += c.amountDueMinor;
+      totalPaidMinor += c.confirmedPaidMinor;
+      outstandingMinor += c.outstandingBalanceMinor;
+      if (c.status === 'OVERDUE') {
+        overdueCount += 1;
+      }
+    }
+
+    return {
+      classId,
+      totalCharged: totalChargedMinor / scale,
+      totalPaid: totalPaidMinor / scale,
+      outstandingBalance: outstandingMinor / scale,
+      currency,
+      overdueCount,
+    };
   },
 };
 
@@ -328,7 +369,18 @@ export const studentService = {
     if (isMockMode()) {
       return MOCK_LESSONS.filter((lesson) => lesson.classId === 'cls_01' || lesson.classId === 'cls_02');
     }
-    throw new Error('Backend API not yet connected');
+    const { listStudentLessonsQuery } = await import('@/modules/lessons/queries');
+    const lessons = await listStudentLessonsQuery();
+    return lessons.map((l) => ({
+      id: l.id,
+      classId: l.classId,
+      scheduledAt: l.scheduledStartAt,
+      topic: l.title,
+      attendedCount:
+        l.myAttendance?.status === 'PRESENT' || l.myAttendance?.status === 'LATE' ? 1 : 0,
+      totalStudents: 1,
+      status: l.status === 'POSTPONED' ? 'CANCELLED' : l.status,
+    }));
   },
 
   async getDashboardAssignments(): Promise<StudentDashboardAssignmentDTO[]> {
@@ -367,14 +419,74 @@ export const parentService = {
     if (isMockMode()) {
       return [...MOCK_PARENT_REPORTS];
     }
-    throw new Error('Backend API not yet connected');
+    const {
+      getParentChildOverviewBundleQuery,
+      listParentLinkedChildrenQuery,
+    } = await import('@/modules/parents/queries');
+    const children = await listParentLinkedChildrenQuery();
+    const bundles = await Promise.all(
+      children.map((c) => getParentChildOverviewBundleQuery(c.parentLinkId)),
+    );
+    const out: ParentReportSnapshotDTO[] = [];
+    for (const bundle of bundles) {
+      if (!bundle) continue;
+      for (const rep of bundle.publishedReports) {
+        out.push({
+          id: rep.id,
+          studentName: rep.studentName,
+          className: rep.className,
+          periodStart: rep.periodStart,
+          periodEnd: rep.periodEnd,
+          attendancePresent: Math.round(rep.attendanceRatePercent),
+          attendanceTotal: 100,
+          averageScore: rep.averageScorePercent ?? 0,
+          tutorFeedback: rep.tutorCommentsPreview,
+          publishedAt: rep.publishedAt ?? rep.updatedAt,
+        });
+      }
+    }
+    return out;
   },
 
   async getChildren(): Promise<ParentChildDashboardDTO[]> {
     if (isMockMode()) {
       return [...MOCK_PARENT_CHILDREN];
     }
-    throw new Error('Backend API not yet connected');
+    const {
+      getParentChildOverviewBundleQuery,
+      listParentLinkedChildrenQuery,
+    } = await import('@/modules/parents/queries');
+    const children = await listParentLinkedChildrenQuery();
+    const bundles = await Promise.all(
+      children.map((c) => getParentChildOverviewBundleQuery(c.parentLinkId)),
+    );
+    return children.map((child, idx) => {
+      const bundle = bundles[idx] ?? null;
+      const skillMap = new Map(
+        (bundle?.skillBreakdown ?? []).map((s) => [s.skill, s.accuracyPercent ?? 0]),
+      );
+      return {
+        id: child.parentLinkId,
+        name: child.studentName,
+        gradeLevel: child.gradeLevel ?? '',
+        className: child.className,
+        tutorName: child.tutorName,
+        schedule: (bundle?.lessons ?? []).slice(0, 5).map((l) => ({
+          scheduledAt: l.scheduledStartAt,
+          topic: l.title,
+        })),
+        attendancePresent: Math.round(child.attendanceRatePercent),
+        attendanceTotal: 100,
+        averageScore: child.averagePublishedScorePercent ?? 0,
+        feedback: bundle?.publishedReports[0]?.tutorCommentsPreview ?? '',
+        progress: [
+          { skill: 'listening', percentage: skillMap.get('LISTENING') ?? 0 },
+          { skill: 'speaking', percentage: skillMap.get('SPEAKING') ?? 0 },
+          { skill: 'writing', percentage: skillMap.get('WRITING') ?? 0 },
+          { skill: 'grammar', percentage: skillMap.get('GRAMMAR_VOCAB') ?? 0 },
+        ],
+      };
+    });
   },
 };
 
@@ -383,453 +495,76 @@ export const selfStudyService = {
     if (isMockMode()) {
       return [...MOCK_VOCABULARY_SETS];
     }
-    throw new Error('Backend API not yet connected');
+    return [];
   },
 
   async getStreak(): Promise<StudyStreakDTO> {
     if (isMockMode()) {
       return { ...MOCK_STREAK };
     }
-    throw new Error('Backend API not yet connected');
+    const { getStudentPersonalProgressBundleQuery } = await import(
+      '@/modules/reports/queries'
+    );
+    const bundle = await getStudentPersonalProgressBundleQuery();
+    return {
+      currentStreak: bundle.streak.currentStreakDays,
+      longestStreak: bundle.streak.longestStreakDays,
+      dailyGoalProgress: bundle.streak.todayActive ? 1 : 0,
+      dailyGoalTarget: 1,
+    };
   },
 };
-
-const MOCK_FOLDERS: MaterialFolderDTO[] = [
-  {
-    id: 'fld_grammar',
-    name: 'IELTS Grammar',
-    parentId: null,
-    materialCount: 3,
-    subfolders: [
-      {
-        id: 'fld_tenses',
-        name: 'Verb Tenses',
-        parentId: 'fld_grammar',
-        materialCount: 1,
-        subfolders: [],
-        createdAt: '2026-11-20T08:00:00.000Z',
-        updatedAt: '2026-11-20T08:00:00.000Z',
-      },
-    ],
-    createdAt: '2026-11-15T08:00:00.000Z',
-    updatedAt: '2026-11-15T08:00:00.000Z',
-  },
-  {
-    id: 'fld_vocab',
-    name: 'Vocabulary Drills',
-    parentId: null,
-    materialCount: 2,
-    subfolders: [],
-    createdAt: '2026-11-16T08:00:00.000Z',
-    updatedAt: '2026-11-16T08:00:00.000Z',
-  },
-];
-
-const MOCK_MATERIALS: MaterialDetailDTO[] = [
-  {
-    id: 'mat_01',
-    title: 'Essential Grammar in Use - Unit 1',
-    description: 'Present continuous vs simple present exercises and explanations',
-    materialType: 'DOCUMENT',
-    subjectCode: 'ENGLISH',
-    gradeLevel: 'GRADE_10',
-    proficiencyLevel: 'INTERMEDIATE',
-    tags: ['grammar', 'tenses', 'ielts'],
-    fileUrl: 'https://example.com/materials/grammar_u1.pdf',
-    fileName: 'grammar_u1.pdf',
-    fileSize: 2457600,
-    mimeType: 'application/pdf',
-    isFavorite: true,
-    folderId: 'fld_tenses',
-    folderName: 'Verb Tenses',
-    shareCount: 2,
-    viewCount: 14,
-    createdAt: '2026-11-20T09:00:00.000Z',
-    updatedAt: '2026-11-20T09:00:00.000Z',
-    shares: [
-      {
-        id: 'shr_01',
-        materialId: 'mat_01',
-        targetType: 'CLASS',
-        targetId: 'cls_01',
-        targetName: 'IELTS Intensive 6.5+',
-        sharedAt: '2026-11-21T10:00:00.000Z',
-        revokedAt: null,
-      },
-    ],
-    viewLogs: [
-      {
-        id: 'log_01',
-        materialId: 'mat_01',
-        viewerUserId: 'usr_stu_01',
-        viewerName: 'Nguyễn Văn An',
-        studentProfileId: 'stu_01',
-        viewedAt: '2026-11-22T14:30:00.000Z',
-      },
-    ],
-    flashcardSet: null,
-    audioMetadata: null,
-  },
-  {
-    id: 'mat_02',
-    title: 'IELTS Listening Section 1 Practice',
-    description: 'Conversation between two students with audio drills and transcript',
-    materialType: 'AUDIO',
-    subjectCode: 'ENGLISH',
-    gradeLevel: 'GRADE_11',
-    proficiencyLevel: 'UPPER_INTERMEDIATE',
-    tags: ['listening', 'section1', 'audio'],
-    fileUrl: 'https://example.com/materials/listening_sec1.mp3',
-    fileName: 'listening_sec1.mp3',
-    fileSize: 8388608,
-    mimeType: 'audio/mpeg',
-    isFavorite: false,
-    folderId: 'fld_vocab',
-    folderName: 'Vocabulary Drills',
-    shareCount: 1,
-    viewCount: 8,
-    createdAt: '2026-11-22T11:00:00.000Z',
-    updatedAt: '2026-11-22T11:00:00.000Z',
-    shares: [],
-    viewLogs: [],
-    flashcardSet: null,
-    audioMetadata: {
-      durationSeconds: 180,
-      transcripts: [
-        { startTime: 0, endTime: 12, text: 'Hello, welcome to the student accommodation office.' },
-        { startTime: 13, endTime: 25, text: 'Hi, I would like to inquire about room availability for next semester.' },
-      ],
-      loopPoints: { a: 0, b: 25 },
-    },
-  },
-  {
-    id: 'mat_03',
-    title: 'Academic Collocations Flashcards',
-    description: '50 key academic collocations for IELTS Writing Task 2',
-    materialType: 'FLASHCARD_SET',
-    subjectCode: 'ENGLISH',
-    gradeLevel: 'GRADE_12',
-    proficiencyLevel: 'ADVANCED',
-    tags: ['collocations', 'flashcard', 'writing'],
-    fileUrl: null,
-    fileName: null,
-    fileSize: null,
-    mimeType: null,
-    isFavorite: true,
-    folderId: 'fld_vocab',
-    folderName: 'Vocabulary Drills',
-    shareCount: 3,
-    viewCount: 22,
-    createdAt: '2026-11-25T15:00:00.000Z',
-    updatedAt: '2026-11-25T15:00:00.000Z',
-    shares: [],
-    viewLogs: [],
-    flashcardSet: {
-      id: 'fcs_01',
-      materialId: 'mat_03',
-      title: 'Academic Collocations Flashcards',
-      description: 'Key collocations for IELTS Writing Task 2',
-      cards: [
-        {
-          id: 'card_01',
-          term: 'Profound impact',
-          definition: 'A very deep, significant, or powerful influence or effect',
-          phonetic: '/prəˈfaʊnd ˈɪm.pækt/',
-          example: 'Technology has had a profound impact on education.',
-          audioUrl: null,
-          orderIndex: 0,
-        },
-      ],
-    },
-    audioMetadata: null,
-  },
-];
-
-const MOCK_LESSON_PLANS: LessonPlanDTO[] = [
-  {
-    id: 'lp_01',
-    title: 'Mastering IELTS Speaking Part 2',
-    subjectCode: 'ENGLISH',
-    gradeLevel: 'GRADE_11',
-    durationMinutes: 90,
-    objectives: [
-      'Learn the 1-minute cue card prep structure',
-      'Use past-present-future storytelling technique',
-      'Expand lexical resource on hobbies and memorable trips',
-    ],
-    timelineStages: [
-      { name: 'Warm-up', durationMinutes: 10, description: 'Rapid Q&A on travel destinations' },
-      { name: 'Strategy', durationMinutes: 25, description: 'Mind mapping under 60 seconds' },
-      { name: 'Practice', durationMinutes: 35, description: 'Paired speaking drills with timer' },
-      { name: 'Feedback & Wrap-up', durationMinutes: 20, description: 'Pronunciation and fluency critique' },
-    ],
-    attachedMaterialIds: ['mat_01'],
-    notes: 'Assign recording homework: talk about a memorable trip for 2 minutes.',
-    createdAt: '2026-11-24T10:00:00.000Z',
-    updatedAt: '2026-11-24T10:00:00.000Z',
-  },
-];
 
 export const materialService = {
   async listTutorMaterials(
     filters?: ListMaterialsFilter,
   ): Promise<{ items: MaterialSummaryDTO[]; totalCount: number }> {
-    if (isMockMode()) {
-      let filtered = [...MOCK_MATERIALS];
-      if (filters?.folderId) filtered = filtered.filter((m) => m.folderId === filters.folderId);
-      if (filters?.materialType && filters.materialType !== 'ALL') {
-        filtered = filtered.filter((m) => m.materialType === filters.materialType);
-      }
-      if (filters?.subjectCode && filters.subjectCode !== 'ALL') {
-        filtered = filtered.filter((m) => m.subjectCode === filters.subjectCode);
-      }
-      if (filters?.proficiencyLevel && filters.proficiencyLevel !== 'ALL') {
-        filtered = filtered.filter((m) => m.proficiencyLevel === filters.proficiencyLevel);
-      }
-      if (filters?.isFavorite !== undefined) {
-        filtered = filtered.filter((m) => m.isFavorite === filters.isFavorite);
-      }
-      if (filters?.search) {
-        const q = filters.search.toLowerCase();
-        filtered = filtered.filter(
-          (m) =>
-            m.title.toLowerCase().includes(q) ||
-            (m.description ?? '').toLowerCase().includes(q),
-        );
-      }
-      return { items: filtered, totalCount: filtered.length };
-    }
     const { listTutorMaterialsQuery } = await import('@/modules/materials/queries');
     return listTutorMaterialsQuery(filters);
   },
 
   async getTutorMaterialDetail(materialId: string): Promise<MaterialDetailDTO | null> {
-    if (isMockMode()) {
-      return MOCK_MATERIALS.find((m) => m.id === materialId) ?? null;
-    }
     const { getTutorMaterialDetailQuery } = await import('@/modules/materials/queries');
     return getTutorMaterialDetailQuery(materialId);
   },
 
   async listMaterialFolders(): Promise<MaterialFolderDTO[]> {
-    if (isMockMode()) {
-      return [...MOCK_FOLDERS];
-    }
     const { listMaterialFoldersQuery } = await import('@/modules/materials/queries');
     return listMaterialFoldersQuery();
   },
 
   async listStudentSharedMaterials(
     filters?: { classId?: string; search?: string },
-  ): Promise<MaterialSummaryDTO[]> {
-    if (isMockMode()) {
-      let items = [...MOCK_MATERIALS];
-      if (filters?.search) {
-        const q = filters.search.toLowerCase();
-        items = items.filter(
-          (m) =>
-            m.title.toLowerCase().includes(q) ||
-            (m.description ?? '').toLowerCase().includes(q),
-        );
-      }
-      return items.map((m) => {
-        const hasFile = Boolean(m.fileUrl || m.fileName);
-        const downloadUrl = hasFile ? `/api/v1/materials/${m.id}/download` : null;
-        const previewUrl = hasFile
-          ? `/api/v1/materials/${m.id}/download?disposition=inline`
-          : null;
-        return {
-          id: m.id,
-          title: m.title,
-          description: m.description,
-          materialType: m.materialType,
-          subjectCode: m.subjectCode,
-          gradeLevel: m.gradeLevel,
-          proficiencyLevel: m.proficiencyLevel,
-          tags: m.tags,
-          attachmentId: null,
-          fileUrl: downloadUrl,
-          downloadUrl,
-          previewUrl,
-          fileName: m.fileName,
-          fileSize: m.fileSize,
-          mimeType: m.mimeType,
-          isFavorite: false,
-          folderId: null,
-          folderName: null,
-          shareCount: 0,
-          viewCount: 0,
-          createdAt: m.createdAt,
-          updatedAt: m.updatedAt,
-        };
-      });
-    }
+  ) {
     const { listStudentSharedMaterialsQuery } = await import('@/modules/materials/queries');
     return listStudentSharedMaterialsQuery(filters);
   },
 
-  async getStudentMaterialDetail(
-    materialId: string,
-  ): Promise<import('@/types').StudentMaterialDetailDTO | null> {
-    if (isMockMode()) {
-      const found = MOCK_MATERIALS.find((m) => m.id === materialId);
-      if (!found) return null;
-      const hasFile = Boolean(found.fileUrl || found.fileName);
-      return {
-        id: found.id,
-        title: found.title,
-        description: found.description,
-        materialType: found.materialType,
-        subjectCode: found.subjectCode,
-        gradeLevel: found.gradeLevel,
-        proficiencyLevel: found.proficiencyLevel,
-        tags: found.tags,
-        fileName: found.fileName,
-        fileSize: found.fileSize,
-        mimeType: found.mimeType,
-        downloadUrl: hasFile ? `/api/v1/materials/${found.id}/download` : null,
-        previewUrl: hasFile
-          ? `/api/v1/materials/${found.id}/download?disposition=inline`
-          : null,
-        flashcardSet: found.flashcardSet ?? null,
-        audioMetadata: found.audioMetadata ?? null,
-        createdAt: found.createdAt,
-        updatedAt: found.updatedAt,
-      };
-    }
+  async getStudentMaterialDetail(materialId: string) {
     const { getStudentMaterialDetailQuery } = await import('@/modules/materials/queries');
     return getStudentMaterialDetailQuery(materialId);
   },
 
   async listLessonPlans(): Promise<LessonPlanDTO[]> {
-    if (isMockMode()) {
-      return [...MOCK_LESSON_PLANS];
-    }
     const { listLessonPlansQuery } = await import('@/modules/materials/queries');
     return listLessonPlansQuery();
   },
 
   async getLessonPlanDetail(planId: string): Promise<LessonPlanDTO | null> {
-    if (isMockMode()) {
-      return MOCK_LESSON_PLANS.find((lp) => lp.id === planId) ?? null;
-    }
     const { getLessonPlanDetailQuery } = await import('@/modules/materials/queries');
     return getLessonPlanDetailQuery(planId);
   },
 };
 
-const MOCK_EXAMS: import('@/types').ExamDetailDTO[] = [
-  {
-    id: 'exm_01',
-    title: 'IELTS Grammar & Reading Diagnostic',
-    description: 'Comprehensive assessment covering tenses, collocations, and academic reading.',
-    subjectCode: 'ENGLISH',
-    gradeLevel: 'Lớp 11',
-    proficiencyLevel: 'UPPER_INTERMEDIATE',
-    tags: ['ielts', 'diagnostic'],
-    questionCount: 2,
-    totalPoints: 20,
-    status: 'ACTIVE',
-    createdAt: '2026-11-28T08:00:00.000Z',
-    updatedAt: '2026-11-28T08:00:00.000Z',
-    questions: [
-      {
-        id: 'q_mock_01',
-        position: 0,
-        questionType: 'MCQ_SINGLE',
-        prompt: 'Choose the most accurate academic collocation to complete the sentence.',
-        points: 10,
-        explanation: '"Profound impact" is the standard academic collocation.',
-        rubric: null,
-        options: [
-          { id: 'opt_1', position: 0, text: 'Profound impact', isCorrect: true },
-          { id: 'opt_2', position: 1, text: 'Tall impact', isCorrect: false },
-        ],
-        metadata: {},
-      },
-      {
-        id: 'q_mock_02',
-        position: 1,
-        questionType: 'WRITING',
-        prompt: 'Write a 150-word paragraph discussing online vs. face-to-face tutoring.',
-        points: 10,
-        explanation: null,
-        rubric: 'Coherence (4 pts), Lexical Resource (3 pts), Grammatical Range (3 pts).',
-        options: [],
-        metadata: { minWords: 120, maxWords: 200 },
-      },
-    ],
-  },
-];
-
-const MOCK_TUTOR_ASSIGNMENT_DETAILS: import('@/types').TutorAssignmentDetailDTO[] = [
-  {
-    id: 'asg_01',
-    classId: 'cls_01',
-    className: 'IELTS Intensive 6.5+',
-    sourceExamId: 'exm_01',
-    currentVersionId: 'ver_01',
-    versionNumber: 1,
-    title: 'Weekly Grammar & Writing Checkpoint',
-    instructions: 'Complete all questions before the deadline.',
-    subjectCode: 'ENGLISH',
-    status: 'PUBLISHED',
-    targetScope: 'CLASS',
-    openAt: '2026-11-29T08:00:00.000Z',
-    dueAt: '2026-12-10T16:59:00.000Z',
-    scheduledPublishAt: null,
-    publishedAt: '2026-11-29T08:00:00.000Z',
-    latePolicy: 'ALLOW_LATE',
-    allowResubmission: true,
-    totalPoints: 20,
-    gradesPublishedAt: null,
-    publishAnswerKey: false,
-    stats: {
-      assignedCount: 2,
-      notSubmittedCount: 1,
-      submittedOnTimeCount: 1,
-      submittedLateCount: 0,
-      ungradedCount: 1,
-      gradedCount: 0,
-      returnedForRevisionCount: 0,
-      gradesPublishedCount: 0,
-      averagePublishedScore: null,
-    },
-    targetStudentProfileIds: [],
-    questions: MOCK_EXAMS[0]!.questions,
-    attachments: [],
-    attachedMaterials: [],
-    extensions: [],
-    rosterStatuses: [],
-    createdAt: '2026-11-29T08:00:00.000Z',
-    updatedAt: '2026-11-29T08:00:00.000Z',
-  },
-];
-
 export const assessmentService = {
   async listTutorExams(
-    filters?: import('@/types').ListExamsFilter,
+    filters?: { status?: import('@/types').ExamStatus | 'ALL'; search?: string },
   ): Promise<import('@/types').ExamSummaryDTO[]> {
-    if (isMockMode()) {
-      return MOCK_EXAMS.filter((ex) => {
-        if (filters?.status && filters.status !== 'ALL' && ex.status !== filters.status) {
-          return false;
-        }
-        if (filters?.search) {
-          const q = filters.search.toLowerCase();
-          if (!ex.title.toLowerCase().includes(q)) return false;
-        }
-        return true;
-      }).map(({ questions: _questions, ...summary }) => summary);
-    }
     const { listTutorExamsQuery } = await import('@/modules/assessments/queries');
     return listTutorExamsQuery(filters);
   },
 
   async getTutorExamDetail(examId: string): Promise<import('@/types').ExamDetailDTO | null> {
-    if (isMockMode()) {
-      return MOCK_EXAMS.find((ex) => ex.id === examId) ?? null;
-    }
     const { getTutorExamDetailQuery } = await import('@/modules/assessments/queries');
     return getTutorExamDetailQuery(examId);
   },
@@ -838,26 +573,6 @@ export const assessmentService = {
     classId?: string;
     status?: import('@/types').AssignmentStatus | 'ALL';
   }): Promise<import('@/types').TutorAssignmentSummaryDTO[]> {
-    if (isMockMode()) {
-      return MOCK_TUTOR_ASSIGNMENT_DETAILS.filter((asg) => {
-        if (filters?.classId && asg.classId !== filters.classId) return false;
-        if (filters?.status && filters.status !== 'ALL' && asg.status !== filters.status) {
-          return false;
-        }
-        return true;
-      }).map(
-        ({
-          instructions: _i,
-          targetStudentProfileIds: _t,
-          questions: _q,
-          attachments: _a,
-          attachedMaterials: _am,
-          extensions: _e,
-          rosterStatuses: _r,
-          ...summary
-        }) => summary,
-      );
-    }
     const { listTutorAssignmentsQuery } = await import('@/modules/assessments/queries');
     return listTutorAssignmentsQuery(filters);
   },
@@ -865,19 +580,11 @@ export const assessmentService = {
   async getTutorAssignmentDetail(
     assignmentId: string,
   ): Promise<import('@/types').TutorAssignmentDetailDTO | null> {
-    if (isMockMode()) {
-      return MOCK_TUTOR_ASSIGNMENT_DETAILS.find((asg) => asg.id === assignmentId) ?? null;
-    }
     const { getTutorAssignmentDetailQuery } = await import('@/modules/assessments/queries');
     return getTutorAssignmentDetailQuery(assignmentId);
   },
 
-  async listTutorAssignmentSubmissions(
-    assignmentId: string,
-  ): Promise<import('@/types').TutorSubmissionDetailDTO[]> {
-    if (isMockMode()) {
-      return [];
-    }
+  async listTutorAssignmentSubmissions(assignmentId: string) {
     const { listTutorAssignmentSubmissionsQuery } = await import(
       '@/modules/assessments/queries'
     );
@@ -887,9 +594,6 @@ export const assessmentService = {
   async getTutorSubmissionDetail(
     submissionId: string,
   ): Promise<import('@/types').TutorSubmissionDetailDTO | null> {
-    if (isMockMode()) {
-      return null;
-    }
     const { getTutorSubmissionDetailQuery } = await import('@/modules/assessments/queries');
     return getTutorSubmissionDetailQuery(submissionId);
   },
@@ -897,28 +601,6 @@ export const assessmentService = {
   async listStudentAssignments(filters?: {
     classId?: string;
   }): Promise<import('@/types').StudentAssignmentListItemDTO[]> {
-    if (isMockMode()) {
-      return MOCK_TUTOR_ASSIGNMENT_DETAILS.filter(
-        (asg) => !filters?.classId || asg.classId === filters.classId,
-      ).map((asg) => ({
-        assignmentId: asg.id,
-        classId: asg.classId,
-        className: asg.className,
-        tutorName: 'Nguyễn Minh Anh',
-        subjectCode: asg.subjectCode,
-        title: asg.title,
-        openAt: asg.openAt,
-        effectiveDueAt: asg.dueAt,
-        hasExtension: false,
-        latePolicy: asg.latePolicy,
-        canSubmitNow: true,
-        timingStatus: 'NOT_SUBMITTED',
-        gradingStatus: 'UNGRADED',
-        totalPoints: asg.totalPoints,
-        publishedScore: null,
-        gradesPublishedAt: null,
-      }));
-    }
     const { listStudentAssignmentsQuery } = await import('@/modules/assessments/queries');
     return listStudentAssignmentsQuery(filters);
   },
@@ -926,54 +608,365 @@ export const assessmentService = {
   async getStudentAssignmentDetail(
     assignmentId: string,
   ): Promise<import('@/types').StudentAssignmentDetailDTO | null> {
-    if (isMockMode()) {
-      const found = MOCK_TUTOR_ASSIGNMENT_DETAILS.find((asg) => asg.id === assignmentId);
-      if (!found) return null;
-      return {
-        assignmentId: found.id,
-        classId: found.classId,
-        className: found.className,
-        tutorName: 'Nguyễn Minh Anh',
-        subjectCode: found.subjectCode,
-        title: found.title,
-        openAt: found.openAt,
-        effectiveDueAt: found.dueAt,
-        hasExtension: false,
-        latePolicy: found.latePolicy,
-        canSubmitNow: true,
-        timingStatus: 'NOT_SUBMITTED',
-        gradingStatus: 'UNGRADED',
-        totalPoints: found.totalPoints,
-        publishedScore: null,
-        gradesPublishedAt: null,
-        instructions: found.instructions,
-        attachments: [],
-        attachedMaterials: [],
-        questions: found.questions.map((q) => ({
-          id: q.id,
-          position: q.position,
-          questionType: q.questionType,
-          prompt: q.prompt,
-          points: q.points,
-          options: q.options.map((opt) => ({
-            id: opt.id,
-            position: opt.position,
-            text: opt.text,
-            ...(opt.imageUrl !== undefined ? { imageUrl: opt.imageUrl } : {}),
-          })),
-          metadata: {
-            ...(q.metadata.minWords !== undefined ? { minWords: q.metadata.minWords } : {}),
-            ...(q.metadata.maxWords !== undefined ? { maxWords: q.metadata.maxWords } : {}),
-          },
-        })),
-        revealedQuestions: null,
-        latestSubmission: null,
-        attemptHistory: [],
-      };
-    }
     const { getStudentAssignmentDetailQuery } = await import('@/modules/assessments/queries');
     return getStudentAssignmentDetailQuery(assignmentId);
   },
 };
 
+export const lessonService = {
+  async getTutorCalendarBundle(
+    filters?: import('@/modules/lessons/contracts/lesson-contract').CalendarLessonsFilter,
+  ): Promise<import('@/modules/lessons/contracts/lesson-contract').TutorCalendarBundleDTO> {
+    const { getTutorCalendarBundleQuery } = await import('@/modules/lessons/queries');
+    return getTutorCalendarBundleQuery(filters);
+  },
 
+  async listTutorLessonSeries(
+    classId?: string,
+  ): Promise<import('@/modules/lessons/contracts/lesson-contract').LessonSeriesDTO[]> {
+    const { listTutorLessonSeriesQuery } = await import('@/modules/lessons/queries');
+    return listTutorLessonSeriesQuery(classId);
+  },
+
+  async getTutorLessonDetail(
+    lessonId: string,
+  ): Promise<import('@/modules/lessons/contracts/lesson-contract').TutorLessonDetailDTO | null> {
+    const { getTutorLessonDetailQuery } = await import('@/modules/lessons/queries');
+    return getTutorLessonDetailQuery(lessonId);
+  },
+
+  async listTutorRescheduleRequests(
+    status?: import('@/modules/lessons/contracts/lesson-contract').RescheduleRequestStatus | 'ALL',
+  ): Promise<
+    import('@/modules/lessons/contracts/lesson-contract').LessonRescheduleRequestDTO[]
+  > {
+    const { listTutorRescheduleRequestsQuery } = await import('@/modules/lessons/queries');
+    return listTutorRescheduleRequestsQuery(status);
+  },
+
+  async listStudentLessons(
+    filters?: import('@/modules/lessons/contracts/lesson-contract').CalendarLessonsFilter,
+  ): Promise<import('@/modules/lessons/contracts/lesson-contract').StudentLessonItemDTO[]> {
+    const { listStudentLessonsQuery } = await import('@/modules/lessons/queries');
+    return listStudentLessonsQuery(filters);
+  },
+
+  async getStudentLessonDetail(
+    lessonId: string,
+  ): Promise<import('@/modules/lessons/contracts/lesson-contract').StudentLessonItemDTO | null> {
+    const { getStudentLessonDetailQuery } = await import('@/modules/lessons/queries');
+    return getStudentLessonDetailQuery(lessonId);
+  },
+};
+
+export const reportService = {
+  async getTutorAnalyticsOverview(filters?: {
+    classId?: string;
+  }): Promise<
+    import('@/modules/reports/contracts/report-contract').TutorAnalyticsOverviewDTO
+  > {
+    const { getTutorAnalyticsOverviewQuery } = await import('@/modules/reports/queries');
+    return getTutorAnalyticsOverviewQuery(filters);
+  },
+
+  async getClassAnalyticsDetail(
+    classId: string,
+  ): Promise<
+    import('@/modules/reports/contracts/report-contract').ClassAnalyticsDetailDTO | null
+  > {
+    const { getClassAnalyticsDetailQuery } = await import('@/modules/reports/queries');
+    return getClassAnalyticsDetailQuery(classId);
+  },
+
+  async getTutorStudentAnalyticsDetail(
+    studentProfileId: string,
+    classId?: string,
+  ): Promise<
+    import('@/modules/reports/contracts/report-contract').StudentAnalyticsDetailDTO | null
+  > {
+    const { getTutorStudentAnalyticsDetailQuery } = await import('@/modules/reports/queries');
+    return getTutorStudentAnalyticsDetailQuery(studentProfileId, classId);
+  },
+
+  async listTutorPeriodicReports(filters?: {
+    classId?: string;
+    studentProfileId?: string;
+    periodType?:
+      | import('@/modules/reports/contracts/report-contract').ReportPeriodType
+      | 'ALL';
+    status?:
+      | import('@/modules/reports/contracts/report-contract').ReportStatus
+      | 'ALL';
+  }): Promise<import('@/modules/reports/contracts/report-contract').ReportSummaryDTO[]> {
+    const { listTutorPeriodicReportsQuery } = await import('@/modules/reports/queries');
+    return listTutorPeriodicReportsQuery(filters);
+  },
+
+  async getTutorPeriodicReportDetail(
+    reportId: string,
+  ): Promise<import('@/modules/reports/contracts/report-contract').ReportDetailDTO | null> {
+    const { getTutorPeriodicReportDetailQuery } = await import('@/modules/reports/queries');
+    return getTutorPeriodicReportDetailQuery(reportId);
+  },
+
+  async getStudentPersonalProgressBundle(): Promise<
+    import('@/modules/reports/contracts/report-contract').StudentPersonalProgressBundleDTO
+  > {
+    const { getStudentPersonalProgressBundleQuery } = await import(
+      '@/modules/reports/queries'
+    );
+    return getStudentPersonalProgressBundleQuery();
+  },
+
+  async getStudentPublishedReportDetail(reportId: string) {
+    const { getStudentPublishedReportDetailQuery } = await import(
+      '@/modules/reports/queries'
+    );
+    return getStudentPublishedReportDetailQuery(reportId);
+  },
+};
+
+export const parentPortalService = {
+  async listTutorParentInvitations(
+    classId?: string,
+  ): Promise<
+    import('@/modules/parents/contracts/parent-contract').ParentInvitationSummaryDTO[]
+  > {
+    const { listTutorParentInvitationsQuery } = await import('@/modules/parents/queries');
+    return listTutorParentInvitationsQuery(classId);
+  },
+
+  async listTutorParentLinkRequests(
+    status?:
+      | import('@/modules/parents/contracts/parent-contract').ParentLinkRequestStatus
+      | 'ALL',
+  ): Promise<
+    import('@/modules/parents/contracts/parent-contract').ParentLinkRequestDTO[]
+  > {
+    const { listTutorParentLinkRequestsQuery } = await import('@/modules/parents/queries');
+    return listTutorParentLinkRequestsQuery(status);
+  },
+
+  async listTutorActiveParentLinks(classId?: string) {
+    const { listTutorActiveParentLinksQuery } = await import('@/modules/parents/queries');
+    return listTutorActiveParentLinksQuery(classId);
+  },
+
+  async listTutorParentLeaveRequests(
+    status?:
+      | import('@/modules/parents/contracts/parent-contract').ParentLeaveRequestStatus
+      | 'ALL',
+  ): Promise<
+    import('@/modules/parents/contracts/parent-contract').ParentLeaveRequestDTO[]
+  > {
+    const { listTutorParentLeaveRequestsQuery } = await import('@/modules/parents/queries');
+    return listTutorParentLeaveRequestsQuery(status);
+  },
+
+  async listTutorParentPedagogicalNotes(
+    classId?: string,
+  ): Promise<
+    import('@/modules/parents/contracts/parent-contract').ParentPedagogicalNoteDTO[]
+  > {
+    const { listTutorParentPedagogicalNotesQuery } = await import(
+      '@/modules/parents/queries'
+    );
+    return listTutorParentPedagogicalNotesQuery(classId);
+  },
+
+  async listParentLinkedChildren(): Promise<
+    import('@/modules/parents/contracts/parent-contract').ParentLinkedChildSummaryDTO[]
+  > {
+    const { listParentLinkedChildrenQuery } = await import('@/modules/parents/queries');
+    return listParentLinkedChildrenQuery();
+  },
+
+  async getParentChildOverviewBundle(
+    parentLinkId?: string,
+  ): Promise<
+    import('@/modules/parents/contracts/parent-contract').ParentChildOverviewBundleDTO | null
+  > {
+    const { getParentChildOverviewBundleQuery } = await import('@/modules/parents/queries');
+    return getParentChildOverviewBundleQuery(parentLinkId);
+  },
+
+  async getParentReportDetail(parentLinkId: string, reportId: string) {
+    const { getParentReportDetailQuery } = await import('@/modules/parents/queries');
+    return getParentReportDetailQuery(parentLinkId, reportId);
+  },
+};
+
+export const tuitionService = {
+  async listTutorFeePlans(
+    classId?: string,
+  ): Promise<import('@/modules/tuition/contracts/tuition-contract').FeePlanDTO[]> {
+    const { listTutorFeePlansQuery } = await import('@/modules/tuition/queries');
+    return listTutorFeePlansQuery(classId);
+  },
+
+  async listTutorTuitionCharges(filters?: {
+    classId?: string;
+    studentProfileId?: string;
+    status?:
+      | import('@/modules/tuition/contracts/tuition-contract').TuitionChargeStatus
+      | 'ALL';
+    billingMonth?: string;
+  }): Promise<
+    import('@/modules/tuition/contracts/tuition-contract').TuitionChargeSummaryDTO[]
+  > {
+    const { listTutorTuitionChargesQuery } = await import('@/modules/tuition/queries');
+    return listTutorTuitionChargesQuery(filters);
+  },
+
+  async getTutorTuitionChargeDetail(
+    chargeId: string,
+  ): Promise<
+    import('@/modules/tuition/contracts/tuition-contract').TuitionChargeDetailDTO | null
+  > {
+    const { getTutorTuitionChargeDetailQuery } = await import('@/modules/tuition/queries');
+    return getTutorTuitionChargeDetailQuery(chargeId);
+  },
+
+  async listTutorBankAccounts(): Promise<
+    import('@/modules/tuition/contracts/tuition-contract').TutorBankAccountDTO[]
+  > {
+    const { listTutorBankAccountsQuery } = await import('@/modules/tuition/queries');
+    return listTutorBankAccountsQuery();
+  },
+
+  async getTutorFinanceAnalytics(
+    window?: import('@/modules/tuition/contracts/tuition-contract').RevenuePeriodWindow,
+  ): Promise<
+    import('@/modules/tuition/contracts/tuition-contract').TutorFinanceAnalyticsBundleDTO
+  > {
+    const { getTutorFinanceAnalyticsQuery } = await import('@/modules/tuition/queries');
+    return getTutorFinanceAnalyticsQuery(window);
+  },
+
+  async getParentChildTuitionBundle(
+    parentLinkId?: string,
+  ): Promise<
+    import('@/modules/tuition/contracts/tuition-contract').ParentChildTuitionBundleDTO | null
+  > {
+    const { getParentChildTuitionBundleQuery } = await import('@/modules/tuition/queries');
+    return getParentChildTuitionBundleQuery(parentLinkId);
+  },
+};
+
+export const notificationService = {
+  async listChatThreads(): Promise<
+    import('@/modules/notifications/contracts/notification-contract').ChatThreadSummaryDTO[]
+  > {
+    const { listChatThreadsQuery } = await import('@/modules/notifications/queries');
+    return listChatThreadsQuery();
+  },
+
+  async getChatThreadDetail(
+    threadId: string,
+  ): Promise<
+    import('@/modules/notifications/contracts/notification-contract').ChatThreadDetailDTO | null
+  > {
+    const { getChatThreadDetailQuery } = await import('@/modules/notifications/queries');
+    return getChatThreadDetailQuery(threadId);
+  },
+
+  async searchChatMessages(
+    query: string,
+    threadId?: string,
+  ): Promise<
+    import('@/modules/notifications/contracts/notification-contract').ChatMessageDTO[]
+  > {
+    const { searchChatMessagesQuery } = await import('@/modules/notifications/queries');
+    return searchChatMessagesQuery(query, threadId);
+  },
+
+  async listAnnouncements(
+    classId?: string,
+  ): Promise<
+    import('@/modules/notifications/contracts/notification-contract').AnnouncementDTO[]
+  > {
+    const { listAnnouncementsQuery } = await import('@/modules/notifications/queries');
+    return listAnnouncementsQuery(classId);
+  },
+
+  async getNotificationInboxBundle(): Promise<
+    import('@/modules/notifications/contracts/notification-contract').NotificationInboxBundleDTO
+  > {
+    const { getNotificationInboxBundleQuery } = await import(
+      '@/modules/notifications/queries'
+    );
+    return getNotificationInboxBundleQuery();
+  },
+};
+
+export const aiService = {
+  async getTutorEntitlement(): Promise<
+    import('@/modules/ai/contracts/ai-contract').TutorEntitlementDTO
+  > {
+    const { getTutorEntitlementQuery } = await import('@/modules/ai/queries');
+    return getTutorEntitlementQuery();
+  },
+
+  async listTutorAiDrafts(filters?: {
+    kind?: import('@/modules/ai/contracts/ai-contract').AiDraftKind | 'ALL';
+    reviewStatus?:
+      | import('@/modules/ai/contracts/ai-contract').AiReviewStatus
+      | 'ALL';
+  }): Promise<import('@/modules/ai/contracts/ai-contract').AiDraftRecordDTO[]> {
+    const { listTutorAiDraftsQuery } = await import('@/modules/ai/queries');
+    return listTutorAiDraftsQuery(filters);
+  },
+
+  async getTutorAiDraftDetail(
+    draftId: string,
+  ): Promise<import('@/modules/ai/contracts/ai-contract').AiDraftRecordDTO | null> {
+    const { getTutorAiDraftDetailQuery } = await import('@/modules/ai/queries');
+    return getTutorAiDraftDetailQuery(draftId);
+  },
+
+  async listTutorClassAiPolicies(): Promise<
+    import('@/modules/ai/contracts/ai-contract').ClassAiPolicyDTO[]
+  > {
+    const { listTutorClassAiPoliciesQuery } = await import('@/modules/ai/queries');
+    return listTutorClassAiPoliciesQuery();
+  },
+
+  async getStudentAiWorkspaceBundle(): Promise<
+    import('@/modules/ai/contracts/ai-contract').StudentAiWorkspaceBundleDTO
+  > {
+    const { getStudentAiWorkspaceBundleQuery } = await import('@/modules/ai/queries');
+    return getStudentAiWorkspaceBundleQuery();
+  },
+};
+
+export const opsService = {
+  async getSystemHealthProbe(): Promise<
+    import('@/modules/ops/contracts/ops-contract').SystemHealthProbeDTO
+  > {
+    const { getSystemHealthProbeQuery } = await import('@/modules/ops/queries');
+    return getSystemHealthProbeQuery();
+  },
+
+  async getOpsObservatoryBundle(): Promise<
+    import('@/modules/ops/contracts/ops-contract').OpsObservatoryBundleDTO
+  > {
+    const { getOpsObservatoryBundleQuery } = await import('@/modules/ops/queries');
+    return getOpsObservatoryBundleQuery();
+  },
+
+  async listRoleOnboardingGuides(): Promise<
+    import('@/modules/ops/contracts/ops-contract').RoleOnboardingGuideSectionDTO[]
+  > {
+    const { listRoleOnboardingGuidesQuery } = await import('@/modules/ops/queries');
+    return listRoleOnboardingGuidesQuery();
+  },
+
+  async listUserFeedbackReports(
+    status?:
+      | import('@/modules/ops/contracts/ops-contract').FeedbackStatus
+      | 'ALL',
+  ): Promise<import('@/modules/ops/contracts/ops-contract').UserFeedbackReportDTO[]> {
+    const { listUserFeedbackReportsQuery } = await import('@/modules/ops/queries');
+    return listUserFeedbackReportsQuery(status);
+  },
+};

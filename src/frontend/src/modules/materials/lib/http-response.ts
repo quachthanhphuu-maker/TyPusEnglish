@@ -4,7 +4,7 @@ import { NextResponse } from 'next/server';
 import {
   createAuthRequestContext,
   runWithAuthRequestContext,
-} from '@/modules/accounts/lib/request-context';
+} from '@/lib/request-context';
 import { MaterialDomainError, toSafeMaterialDomainError } from './errors';
 
 export const PRIVATE_NO_STORE_HEADERS = {

@@ -2,8 +2,8 @@ import 'server-only';
 
 import { getAuthStatus } from '@/modules/accounts/auth';
 import type { UserDTO } from '@/modules/accounts/contracts/auth-contract';
-import { consumePersistentRateLimit } from '@/modules/accounts/lib/rate-limit';
-import { getAuthRequestContext } from '@/modules/accounts/lib/request-context';
+import { consumePersistentRateLimit } from '@/lib/rate-limit';
+import { getAuthRequestContext } from '@/lib/request-context';
 import { prisma } from '@/lib/db/prisma';
 import { ClassDomainError } from '../lib/errors';
 

@@ -4,6 +4,19 @@ import { createInMemoryClassesDb } from '../../../../tests/classes/helpers/in-me
 
 function createExtendedClassesDb() {
   const base = createInMemoryClassesDb();
+  const origClassCreate = base.prismaMock.class.create.bind(base.prismaMock.class);
+  base.prismaMock.class.create = async (args: any) => {
+    const created = await origClassCreate(args);
+    const stored = base.getState().classes.get(created.id) as Record<string, unknown> | undefined;
+    const zaloPhone = args?.data?.zaloPhone ?? null;
+    const zaloGroupUrl = args?.data?.zaloGroupUrl ?? null;
+    if (stored) {
+      stored.zaloPhone = zaloPhone;
+      stored.zaloGroupUrl = zaloGroupUrl;
+    }
+    return { ...created, zaloPhone, zaloGroupUrl };
+  };
+
   const origFindUnique = base.prismaMock.classInvitation.findUnique.bind(
     base.prismaMock.classInvitation,
   );
@@ -102,11 +115,15 @@ import {
   updateClassAction,
 } from '@/modules/classes/actions';
 import {
+  getStudentClassDetailQuery,
   getTutorClassDetailQuery,
   getTutorStudentProfileQuery,
   listClassDirectInvitationsQuery,
+  listStudentClassesQuery,
+  listTutorClassesQuery,
   previewDirectInvitationQuery,
 } from '@/modules/classes/queries';
+import { buildZaloPhoneUrl } from '@/modules/classes/validators/class-validators';
 import { studentService, tutorService } from '@/services/api-client';
 
 function extractToken(inviteUrl: string): string {
@@ -556,5 +573,114 @@ describe('Module 02 Classes & Students — Preview Redaction, Direct Invites, Tu
     expect(mockLessons.length).toBeGreaterThan(0);
     const mockSchedule = await studentService.getSchedule();
     expect(mockSchedule.length).toBeGreaterThan(0);
+  });
+
+  it('validates, persists, and exposes class-level Zalo phone & group links strictly to owning tutor and active enrolled students', async () => {
+    expect(buildZaloPhoneUrl('+84 912-345.678')).toBe('https://zalo.me/84912345678');
+    expect(buildZaloPhoneUrl('0912 345 678')).toBe('https://zalo.me/0912345678');
+    expect(buildZaloPhoneUrl('12345')).toBeNull();
+
+    signInAs(tutorAlpha);
+
+    // Reject javascript:, http://, non-Zalo domains, and invalid phone numbers
+    for (const badUrl of [
+      'javascript:alert(1)',
+      'http://zalo.me/g/abc123',
+      'https://evil.example/zalo.me',
+      'https://zalo.me.attacker.test/g/abc123',
+    ]) {
+      const rejectedUrl = await createClassAction({
+        name: 'Bad Zalo URL Class',
+        subjectCode: 'ENGLISH',
+        gradeLevel: 'Lớp 10',
+        classType: 'SMALL_GROUP',
+        zaloGroupUrl: badUrl,
+      });
+      expect(rejectedUrl.success).toBe(false);
+      if (!rejectedUrl.success) {
+        expect(rejectedUrl.errorCode).toBe('VALIDATION_ERROR');
+      }
+    }
+
+    const rejectedPhone = await createClassAction({
+      name: 'Bad Zalo Phone Class',
+      subjectCode: 'ENGLISH',
+      gradeLevel: 'Lớp 10',
+      classType: 'SMALL_GROUP',
+      zaloPhone: '123-abc',
+    });
+    expect(rejectedPhone.success).toBe(false);
+    if (!rejectedPhone.success) {
+      expect(rejectedPhone.errorCode).toBe('VALIDATION_ERROR');
+    }
+
+    // Create class with valid Zalo phone & zalo.me group link
+    const created = await createClassAction({
+      name: 'IELTS Zalo Cohort',
+      subjectCode: 'ENGLISH',
+      gradeLevel: 'Lớp 12',
+      classType: 'SMALL_GROUP',
+      zaloPhone: '+84 912-345.678',
+      zaloGroupUrl: 'https://zalo.me/g/typuscohort12',
+    });
+    expect(created.success).toBe(true);
+    if (!created.success) return;
+
+    expect(created.data.zaloPhone).toBe('+84912345678');
+    expect(created.data.tutorZaloUrl).toBe('https://zalo.me/84912345678');
+    expect(created.data.zaloGroupUrl).toBe('https://zalo.me/g/typuscohort12');
+
+    const tutorList = await listTutorClassesQuery();
+    expect(tutorList.items[0]?.tutorZaloUrl).toBe('https://zalo.me/84912345678');
+    expect(tutorList.items[0]?.zaloGroupUrl).toBe('https://zalo.me/g/typuscohort12');
+
+    // Cross-tutor cannot read class Zalo details
+    signInAs(tutorBeta);
+    await expect(getTutorClassDetailQuery(created.data.id)).rejects.toMatchObject({
+      code: 'CLASS_NOT_FOUND',
+    });
+
+    // Unenrolled student cannot read class Zalo details (anti-enumeration CLASS_NOT_FOUND)
+    signInAs(studentViewer);
+    await expect(getStudentClassDetailQuery(created.data.id)).rejects.toMatchObject({
+      code: 'CLASS_NOT_FOUND',
+    });
+
+    // Enroll studentViewer via direct invite and verify StudentClassSummaryDTO & StudentClassDetailDTO expose Zalo links
+    signInAs(tutorAlpha);
+    const invite = await issueDirectStudentInviteAction(created.data.id, {
+      recipientEmail: 'linh.student@example.test',
+    });
+    expect(invite.success).toBe(true);
+    if (!invite.success) return;
+
+    signInAs(studentViewer);
+    const redeemed = await redeemDirectInvitationAction(
+      extractToken(invite.data.inviteUrl),
+      'vi',
+    );
+    expect(redeemed.success).toBe(true);
+
+    const studentClasses = await listStudentClassesQuery();
+    expect(studentClasses).toHaveLength(1);
+    expect(studentClasses[0]?.zaloPhone).toBe('+84912345678');
+    expect(studentClasses[0]?.tutorZaloUrl).toBe('https://zalo.me/84912345678');
+    expect(studentClasses[0]?.zaloGroupUrl).toBe('https://zalo.me/g/typuscohort12');
+
+    const studentDetail = await getStudentClassDetailQuery(created.data.id);
+    expect(studentDetail.tutorZaloUrl).toBe('https://zalo.me/84912345678');
+    expect(studentDetail.zaloGroupUrl).toBe('https://zalo.me/g/typuscohort12');
+
+    // Update to chat.zalo.me URL and clear phone
+    signInAs(tutorAlpha);
+    const updated = await updateClassAction(created.data.id, {
+      zaloPhone: '',
+      zaloGroupUrl: 'https://chat.zalo.me/?g=updatedgroup99',
+    });
+    expect(updated.success).toBe(true);
+    if (!updated.success) return;
+    expect(updated.data.zaloPhone).toBeNull();
+    expect(updated.data.tutorZaloUrl).toBeNull();
+    expect(updated.data.zaloGroupUrl).toBe('https://chat.zalo.me/?g=updatedgroup99');
   });
 });

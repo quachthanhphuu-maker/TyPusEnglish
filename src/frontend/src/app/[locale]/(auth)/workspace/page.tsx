@@ -2,11 +2,10 @@ import { redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { isSelfStudyEnabled } from '@/lib/feature-flags';
 import { addWorkspaceAction, logoutAction, selectWorkspaceAction } from '@/modules/accounts/actions';
 import { getRoleLandingPath, type UserRole } from '@/modules/accounts/contracts/auth-contract';
 import { getAuthStatus } from '@/modules/accounts/auth';
-
-const selfServiceRoles: UserRole[] = ['tutor', 'independent_learner'];
 
 export default async function WorkspacePage({
   params,
@@ -26,6 +25,13 @@ export default async function WorkspacePage({
     redirect(getRoleLandingPath(user.roles, user.onboardingStatus, null, locale));
   }
 
+  const selfStudyEnabled = isSelfStudyEnabled();
+  const selfServiceRoles: UserRole[] = selfStudyEnabled
+    ? ['tutor', 'independent_learner']
+    : ['tutor'];
+  const visibleRoles = selfStudyEnabled
+    ? user.roles
+    : user.roles.filter((role) => role !== 'independent_learner');
   const missingSelfServiceRoles = selfServiceRoles.filter((role) => !user.roles.includes(role));
   return (
     <div className="flex min-h-[70vh] items-center justify-center px-4 py-10">
@@ -40,7 +46,7 @@ export default async function WorkspacePage({
               {t('errors.forbidden')}
             </p>
           )}
-          {user.roles.map((role) => (
+          {visibleRoles.map((role) => (
             <form action={selectWorkspaceAction} key={role}>
               <input type="hidden" name="locale" value={locale} />
               <input type="hidden" name="role" value={role} />

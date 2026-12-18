@@ -13,14 +13,9 @@ import type {
   TutorClassDetailDTO,
   TutorStudentProfileDTO,
 } from '@/modules/classes/contracts/class-contract';
-import { isMockMode } from '@/services/api-client';
-import {
-  SYNTHETIC_TUTOR_STUDENTS,
-  getSyntheticClassJoinRequests,
-  getSyntheticDirectInvites,
-  getSyntheticTutorClassDetail,
-} from '@/modules/dashboards/lib/classes-ui-helpers';
 import { TutorClassDetailClient } from './tutor-class-detail-client';
+
+export const dynamic = 'force-dynamic';
 
 export default async function TutorClassDetailPage({
   params,
@@ -35,39 +30,23 @@ export default async function TutorClassDetailPage({
   let directInvitations: ActiveDirectInviteSummaryDTO[] = [];
   let availableStudents: TutorStudentProfileDTO[] = [];
 
-  if (isMockMode()) {
-    classDetail = getSyntheticTutorClassDetail(params.classId);
-    if (classDetail) {
-      joinRequests = getSyntheticClassJoinRequests(params.classId);
-      directInvitations = getSyntheticDirectInvites(params.classId);
-      const activeMemberProfileIds = new Set(
-        classDetail.members
-          .filter((m) => m.status === 'ACTIVE')
-          .map((m) => m.studentProfileId),
-      );
-      availableStudents = SYNTHETIC_TUTOR_STUDENTS.filter(
-        (stu) => stu.status === 'ACTIVE' && !activeMemberProfileIds.has(stu.id),
-      );
-    }
-  } else {
-    try {
-      const [detail, requests, invites, studentsPage] = await Promise.all([
-        getTutorClassDetailQuery(params.classId),
-        listClassJoinRequestsQuery(params.classId).catch(() => []),
-        listClassDirectInvitationsQuery(params.classId).catch(() => []),
-        listTutorStudentsQuery({
-          status: 'ACTIVE',
-          excludeClassId: params.classId,
-          limit: 100,
-        }).catch(() => ({ items: [] as TutorStudentProfileDTO[], nextCursor: null, totalCount: 0 })),
-      ]);
-      classDetail = detail;
-      joinRequests = requests;
-      directInvitations = invites;
-      availableStudents = studentsPage.items;
-    } catch {
-      classDetail = null;
-    }
+  try {
+    const [detail, requests, invites, studentsPage] = await Promise.all([
+      getTutorClassDetailQuery(params.classId),
+      listClassJoinRequestsQuery(params.classId).catch(() => []),
+      listClassDirectInvitationsQuery(params.classId).catch(() => []),
+      listTutorStudentsQuery({
+        status: 'ACTIVE',
+        excludeClassId: params.classId,
+        limit: 50,
+      }).catch(() => ({ items: [] as TutorStudentProfileDTO[], nextCursor: null, totalCount: 0 })),
+    ]);
+    classDetail = detail;
+    joinRequests = requests;
+    directInvitations = invites;
+    availableStudents = studentsPage.items;
+  } catch {
+    classDetail = null;
   }
 
   if (!classDetail) {

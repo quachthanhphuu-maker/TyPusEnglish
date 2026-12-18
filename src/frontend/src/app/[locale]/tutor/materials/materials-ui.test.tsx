@@ -22,7 +22,10 @@ const mockRefs = vi.hoisted(() => ({
   getStudentMaterialDetail: vi.fn(),
   listStudentSharedMaterials: vi.fn(),
   getChildren: vi.fn(),
+  getParentChildOverviewBundleQuery: vi.fn(async () => null),
 }));
+
+vi.mock('server-only', () => ({}));
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({
@@ -55,6 +58,15 @@ vi.mock('@/services/api-client', () => ({
   parentService: {
     getChildren: mockRefs.getChildren,
   },
+}));
+
+vi.mock('@/modules/parents/queries', () => ({
+  getParentChildOverviewBundleQuery: mockRefs.getParentChildOverviewBundleQuery,
+}));
+
+vi.mock('@/modules/parents/actions', () => ({
+  redeemParentInvitationAction: vi.fn(),
+  submitParentLinkRequestAction: vi.fn(),
 }));
 
 import { TutorMaterialsClient } from './tutor-materials-client';
@@ -429,7 +441,7 @@ describe('Module 03 Learning Materials & Teaching Tools UI (Wave 1)', () => {
     expect(element.props.detail.viewLogs).toBeUndefined();
   });
 
-  it('renders ParentMaterialsPage bilingual Module 07 pending-link notice without calling student material queries', async () => {
+  it('renders ParentMaterialsPage bilingual child-linking empty state when unlinked without calling student material queries', async () => {
     const pageEl = await ParentMaterialsPage({ params: { locale: 'vi' } });
     expect(pageEl).toBeTruthy();
     expect(mockRefs.listStudentSharedMaterials).not.toHaveBeenCalled();
@@ -437,18 +449,16 @@ describe('Module 03 Learning Materials & Teaching Tools UI (Wave 1)', () => {
 
     const viHtml = renderToStaticMarkup(
       <NextIntlClientProvider locale="vi" timeZone="Asia/Ho_Chi_Minh" messages={viMessages}>
-        <ParentMaterialsClient locale="vi" />
+        <ParentMaterialsClient locale="vi" bundle={null} />
       </NextIntlClientProvider>,
     );
-    expect(viHtml).toContain('Module 07');
-    expect(viHtml).toContain('Phụ huynh – Học sinh');
+    expect(viHtml).toContain('Chưa có hồ sơ con nào được liên kết');
 
     const enHtml = renderToStaticMarkup(
       <NextIntlClientProvider locale="en" timeZone="Asia/Ho_Chi_Minh" messages={enMessages}>
-        <ParentMaterialsClient locale="en" />
+        <ParentMaterialsClient locale="en" bundle={null} />
       </NextIntlClientProvider>,
     );
-    expect(enHtml).toContain('Module 07');
-    expect(enHtml).toContain('Parent–Student');
+    expect(enHtml).toContain('No linked children yet');
   });
 });

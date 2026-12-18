@@ -26,7 +26,7 @@
 - [x] 03-014 — Tải xuống (Secure authorized streaming download `/api/v1/materials/[materialId]/download` with `nosniff`, `private, no-store`) — DONE
 - [x] 03-015 — Thu hồi quyền (Revoke sharing with immediate access termination) — DONE
 - [x] 03-016 — Theo dõi đã xem (Track student view logs safely via client `useEffect`) — DONE
-- [ ] 03-017 — Phụ huynh xem tài liệu của con — BLOCKED (waiting on Module 07 `ParentLink` & guardian consent contract; `/[locale]/parent/materials` renders blocked state cleanly)
+- [x] 03-017 — Phụ huynh xem tài liệu của con — DONE (unlocked via Module 07 `ParentLink` & verified in `postgres-parents-tuition-comms.test.ts` + `parents-ui.test.tsx`)
 - [x] 03-018 — Trình phát audio chỉnh tốc độ (Real HTML5 `<audio>` player: 0.5x, 0.75x, 1x, 1.25x, 1.5x, 2x) — DONE
 - [x] 03-019 — Lặp đoạn audio (A-B loop repetition with boundary seeking & clear) — DONE
 - [x] 03-020 — Transcript và phụ đề (Synchronized timestamped transcript lines with seek-to-play) — DONE

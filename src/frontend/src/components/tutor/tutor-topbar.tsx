@@ -107,15 +107,15 @@ export function TutorTopbar({
           <Sun className="h-4 w-4" />
         </Link>
 
-        <button
-          type="button"
+        <Link
+          href={isPreview ? `/${locale}/preview/tutor#notifications` : `/${locale}/tutor/notifications`}
           title={t('notifications')}
           aria-label={t('notifications')}
           className="relative flex h-9 w-9 items-center justify-center rounded-xl border border-[#1E293B] bg-[#131E2B] text-slate-400 hover:text-white hover:border-[#334155] transition-colors"
         >
           <Bell className="h-4 w-4" />
           <span className="absolute top-2 right-2 h-1.5 w-1.5 rounded-full bg-[#FF7A00]" />
-        </button>
+        </Link>
 
         <button
           type="button"

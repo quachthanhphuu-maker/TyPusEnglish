@@ -5,9 +5,10 @@ import { headers } from 'next/headers';
 import {
   createAuthRequestContext,
   runWithAuthRequestContext,
-} from '@/modules/accounts/lib/request-context';
+} from '@/lib/request-context';
 import type {
   ClassActionResult,
+  ClassInviteLinkDTO,
   ClassJoinRequestResolutionDTO,
   CreateClassInput,
   CreateStudentProfileInput,
@@ -42,7 +43,9 @@ import {
   removeStudentFromClass,
 } from './services/enrollment-service';
 import {
+  getOrCreateClassInviteLink,
   issueDirectStudentInvite,
+  joinClassByCode,
   redeemDirectStudentInvite,
   resolveTutorClassJoinRequest,
   revokeClassInvitation,
@@ -70,7 +73,11 @@ async function executeClassAction<T>(
     const data = await runWithAuthRequestContext(context, operation);
     for (const path of pathsToRevalidate) {
       try {
-        revalidatePath(path);
+        if (path.includes('[')) {
+          revalidatePath(path, 'page');
+        } else {
+          revalidatePath(path);
+        }
       } catch {
         // Ignore revalidatePath no-op in isolated non-Next test runtimes.
       }
@@ -276,7 +283,32 @@ export async function redeemDirectInvitationAction(
       const actor = await requireAuthenticatedActor();
       return redeemDirectStudentInvite(actor, { token }, locale);
     },
-    ['/vi/student', '/en/student', '/vi/student/classes', '/en/student/classes'],
+    [
+      '/vi/student',
+      '/en/student',
+      '/vi/student/classes',
+      '/en/student/classes',
+      '/vi/student/assignments',
+      '/en/student/assignments',
+      '/vi/student/materials',
+      '/en/student/materials',
+      '/vi/student/schedule',
+      '/en/student/schedule',
+      '/vi/tutor/classes',
+      '/en/tutor/classes',
+    ],
+  );
+}
+
+export async function getOrCreateClassInviteLinkAction(
+  classId: string,
+): Promise<ClassActionResult<ClassInviteLinkDTO>> {
+  return executeClassAction(
+    async () => {
+      const actor = await requireTutorActor();
+      return getOrCreateClassInviteLink(actor, classId);
+    },
+    ['/vi/tutor/classes', '/en/tutor/classes'],
   );
 }
 
@@ -287,4 +319,30 @@ export async function submitClassCodeJoinAction(
     const actor = await requireAuthenticatedActor();
     return submitClassCodeJoinRequest(actor, input);
   });
+}
+
+export async function joinClassByCodeAction(
+  input: SubmitClassCodeJoinInput,
+  locale: 'vi' | 'en' = 'vi',
+): Promise<ClassActionResult<RedeemedInvitationResultDTO>> {
+  return executeClassAction(
+    async () => {
+      const actor = await requireAuthenticatedActor();
+      return joinClassByCode(actor, input, locale);
+    },
+    [
+      '/vi/student',
+      '/en/student',
+      '/vi/student/classes',
+      '/en/student/classes',
+      '/vi/student/assignments',
+      '/en/student/assignments',
+      '/vi/student/materials',
+      '/en/student/materials',
+      '/vi/student/schedule',
+      '/en/student/schedule',
+      '/vi/tutor/classes',
+      '/en/tutor/classes',
+    ],
+  );
 }

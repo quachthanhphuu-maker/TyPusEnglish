@@ -12,6 +12,7 @@ import {
   buildPrivateObjectKey,
   getPrivateStorageProvider,
 } from '@/modules/files/server/storage-provider';
+import { getActiveParentLinksForParentUser } from '@/modules/parents/public-api';
 import type {
   AudioMetadataDTO,
   CreateFolderInput,
@@ -189,7 +190,7 @@ function toMaterialDetailDTO(m: any): MaterialDetailDTO {
   };
 }
 
-function toStudentMaterialDetailDTO(m: any): StudentMaterialDetailDTO {
+export function toStudentMaterialDetailDTO(m: any): StudentMaterialDetailDTO {
   const hasFile = Boolean(m.attachment || m.fileUrl);
   const downloadUrl = hasFile ? `/api/v1/materials/${m.id}/download` : null;
   const previewUrl = hasFile ? `/api/v1/materials/${m.id}/download?disposition=inline` : null;
@@ -369,10 +370,30 @@ export async function downloadMaterialAttachment(
     throw new MaterialDomainError('FORBIDDEN');
   }
 
-  const hasActiveShare =
+  let hasActiveShare =
     material.ownerTutorId === actor.id
       ? false
       : await repo.checkUserHasMaterialAccess(actor.id, materialId);
+
+  if (!hasActiveShare && actor.roles.includes('parent')) {
+    const activeLinks = await getActiveParentLinksForParentUser(actor.id);
+    if (activeLinks.length > 0) {
+      const classIds = Array.from(new Set(activeLinks.map((l) => l.classId)));
+      const profileIds = Array.from(new Set(activeLinks.map((l) => l.studentProfileId)));
+      const parentShare = await prisma.materialShare.findFirst({
+        where: {
+          materialId,
+          revokedAt: null,
+          OR: [
+            { targetClassId: { in: classIds } },
+            { targetStudentProfileId: { in: profileIds } },
+          ],
+        },
+        select: { id: true },
+      });
+      hasActiveShare = Boolean(parentShare);
+    }
+  }
 
   if (
     !canMaterial(actor, 'material:download', {
@@ -796,10 +817,30 @@ export async function logMaterialView(
     throw new MaterialDomainError('FORBIDDEN');
   }
 
-  const hasActiveShare =
+  let hasActiveShare =
     material.ownerTutorId === actor.id
       ? false
       : await repo.checkUserHasMaterialAccess(actor.id, materialId);
+
+  if (!hasActiveShare && actor.roles.includes('parent')) {
+    const activeLinks = await getActiveParentLinksForParentUser(actor.id);
+    if (activeLinks.length > 0) {
+      const classIds = Array.from(new Set(activeLinks.map((l) => l.classId)));
+      const profileIds = Array.from(new Set(activeLinks.map((l) => l.studentProfileId)));
+      const parentShare = await prisma.materialShare.findFirst({
+        where: {
+          materialId,
+          revokedAt: null,
+          OR: [
+            { targetClassId: { in: classIds } },
+            { targetStudentProfileId: { in: profileIds } },
+          ],
+        },
+        select: { id: true },
+      });
+      hasActiveShare = Boolean(parentShare);
+    }
+  }
 
   if (
     !canMaterial(actor, 'material:view_log', {

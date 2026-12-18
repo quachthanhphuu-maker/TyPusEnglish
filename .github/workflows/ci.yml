@@ -1,0 +1,67 @@
+name: CI — Build, Lint, Test & Security Audit
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality-and-security:
+    name: Validate, Lint, Typecheck, Test, Build & Audit
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src/frontend
+
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/typus_ci_dummy?schema=public
+      NEXTAUTH_SECRET: ci-ephemeral-test-secret-not-for-production
+      NEXTAUTH_URL: http://localhost:3000
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+          cache-dependency-path: src/frontend/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Prisma schema validate & client generate
+        run: |
+          pnpm exec prisma validate
+          pnpm exec prisma generate
+
+      - name: ESLint
+        run: pnpm lint
+
+      - name: TypeScript typecheck
+        run: pnpm typecheck
+
+      - name: Unit & Integration Tests (Vitest)
+        run: pnpm test
+
+      - name: Production Build (Next.js)
+        env:
+          NODE_ENV: production
+          NEXT_PUBLIC_USE_MOCK: "false"
+        run: pnpm build
+
+      - name: Dependency Security Audit (high & critical)
+        run: pnpm audit --audit-level=high

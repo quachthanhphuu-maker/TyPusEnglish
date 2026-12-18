@@ -33,9 +33,9 @@ export interface MaterialPolicyResource {
 
 /**
  * Authorization policy for Module 03 (Learning Materials & Teaching Tools).
- * Note on 03-017 (BLOCKED): Parent access to child materials is strictly denied
- * until ParentLink & guardian verification contracts are implemented.
- * Only the owning Tutor or an actively enrolled Student with a non-revoked share is permitted.
+ * Owning Tutor, actively enrolled Student with a non-revoked share, or an
+ * active linked Parent (03-017) viewing/downloading their child's shared material
+ * is permitted when `hasActiveShare` is true.
  */
 export function canMaterial(
   actor: UserDTO | null | undefined,
@@ -46,6 +46,7 @@ export function canMaterial(
 
   const isTutor = actor.roles.includes('tutor');
   const isStudent = actor.roles.includes('student');
+  const isParent = actor.roles.includes('parent');
   const ownsRecord = Boolean(resource.ownerTutorId && resource.ownerTutorId === actor.id);
 
   switch (action) {
@@ -80,7 +81,7 @@ export function canMaterial(
     case 'material:view_log':
     case 'flashcard:read':
       if (isTutor && ownsRecord) return true;
-      if (isStudent && resource.hasActiveShare) return true;
+      if ((isStudent || isParent) && resource.hasActiveShare) return true;
       return false;
 
     default:

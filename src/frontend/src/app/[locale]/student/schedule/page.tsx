@@ -1,5 +1,7 @@
 import { StudentScheduleView } from '@/modules/dashboards/components/student-schedule-view';
-import { studentService } from '@/services/api-client';
+import { listStudentLessonsQuery } from '@/modules/lessons/queries';
+
+export const dynamic = 'force-dynamic';
 
 export default async function StudentSchedulePage({
   params,
@@ -7,17 +9,17 @@ export default async function StudentSchedulePage({
   params: { locale: string };
 }) {
   const locale = params.locale === 'en' ? 'en' : 'vi';
-  const [classes, schedule] = await Promise.all([
-    studentService.getMyClasses().catch(() => []),
-    studentService.getSchedule().catch(() => []),
-  ]);
+  const realLessons = await listStudentLessonsQuery({ status: 'ALL' }).catch(
+    () => [],
+  );
 
   return (
     <StudentScheduleView
       locale={locale}
       basePath={`/${locale}/student`}
-      classes={classes}
-      schedule={schedule}
+      classes={[]}
+      schedule={[]}
+      realLessons={realLessons}
     />
   );
 }

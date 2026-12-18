@@ -1,3 +1,4 @@
+import { FileStorageDomainError } from '@/modules/files/contracts/file-errors';
 import type { MaterialActionResult, MaterialErrorCode } from '../contracts/material-contract';
 
 export const MATERIAL_ERROR_HTTP_STATUS: Record<MaterialErrorCode, number> = {
@@ -52,6 +53,9 @@ function mapPrismaConflict(error: unknown): MaterialDomainError | null {
 export function toSafeMaterialDomainError(error: unknown): MaterialDomainError {
   if (error instanceof MaterialDomainError) {
     return error;
+  }
+  if (error instanceof FileStorageDomainError) {
+    return new MaterialDomainError(error.code, error.fieldErrors);
   }
   const mapped = mapPrismaConflict(error);
   if (mapped) {

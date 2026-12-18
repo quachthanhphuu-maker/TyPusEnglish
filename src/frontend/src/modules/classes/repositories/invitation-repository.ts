@@ -135,6 +135,74 @@ export async function findClassInvitationByTokenHash(
   });
 }
 
+export async function findActiveClassCodeForClass(
+  db: DbClient,
+  classId: string,
+  ownerTutorId: string,
+  now: Date,
+) {
+  return db.classInvitation.findFirst({
+    where: {
+      classId,
+      ownerTutorId,
+      mode: 'CLASS_CODE',
+      revokedAt: null,
+      expiresAt: { gt: now },
+    },
+    orderBy: { createdAt: 'desc' },
+    select: {
+      id: true,
+      tokenHash: true,
+      codeHint: true,
+      usedCount: true,
+      maxUses: true,
+      expiresAt: true,
+    },
+  });
+}
+
+export async function findClassCodePreviewByTokenHash(
+  db: DbClient,
+  tokenHash: string,
+) {
+  return db.classInvitation.findUnique({
+    where: { tokenHash },
+    select: {
+      id: true,
+      mode: true,
+      maxUses: true,
+      usedCount: true,
+      expiresAt: true,
+      revokedAt: true,
+      class: {
+        select: {
+          id: true,
+          name: true,
+          subject: true,
+          customSubjectLabel: true,
+          gradeLevel: true,
+          classType: true,
+          maxStudents: true,
+          status: true,
+          ownerTutor: {
+            select: {
+              name: true,
+              username: true,
+            },
+          },
+          _count: {
+            select: {
+              enrollments: {
+                where: { status: 'ACTIVE' },
+              },
+            },
+          },
+        },
+      },
+    },
+  });
+}
+
 export async function findDirectInvitationPreviewByTokenHash(
   db: DbClient,
   tokenHash: string,

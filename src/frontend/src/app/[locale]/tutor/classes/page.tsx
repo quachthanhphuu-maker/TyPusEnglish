@@ -1,8 +1,8 @@
 import { listTutorClassesQuery } from '@/modules/classes/queries';
 import type { TutorClassSummaryDTO } from '@/modules/classes/contracts/class-contract';
-import { isMockMode } from '@/services/api-client';
-import { SYNTHETIC_TUTOR_CLASSES } from '@/modules/dashboards/lib/classes-ui-helpers';
 import { TutorClassesClient } from './tutor-classes-client';
+
+export const dynamic = 'force-dynamic';
 
 export default async function TutorClassesPage({
   params,
@@ -18,17 +18,15 @@ export default async function TutorClassesPage({
 }) {
   const locale = params.locale === 'en' ? 'en' : 'vi';
 
-  let initialClasses: TutorClassSummaryDTO[] = [];
-  if (isMockMode()) {
-    initialClasses = [...SYNTHETIC_TUTOR_CLASSES];
-  } else {
-    const page = await listTutorClassesQuery({ status: 'ALL', limit: 100 }).catch(() => ({
+  const page = await listTutorClassesQuery({ status: 'ALL', limit: 50 }).catch((err) => {
+    console.error('[TutorClassesPage] Failed to load classes:', err);
+    return {
       items: [] as TutorClassSummaryDTO[],
       nextCursor: null,
       totalCount: 0,
-    }));
-    initialClasses = page.items;
-  }
+    };
+  });
+  const initialClasses: TutorClassSummaryDTO[] = page.items;
 
   return (
     <TutorClassesClient

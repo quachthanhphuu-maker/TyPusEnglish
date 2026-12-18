@@ -522,16 +522,17 @@ describe('Module 01 Accounts — AS-02 Password Change, AS-03 Session Controls, 
     expect(sanitizeUserAgentLabel('')).toBeNull();
 
     signIn(tutorUser);
-    const currentSid = await createJwtSession(tutorUser.id, new Date('2026-11-30T04:00:00Z'));
+    const nowMs = Date.now();
+    const currentSid = await createJwtSession(tutorUser.id, new Date(nowMs - 60 * 60 * 1000));
     await setSessionCookieForSid(tutorUser, currentSid);
 
     authState.requestHeaders = new Headers({
       'user-agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14.4; rv:128.0) Gecko/20100101 Firefox/128.0',
     });
-    await createJwtSession(tutorUser.id, new Date('2026-11-30T03:00:00Z'));
+    await createJwtSession(tutorUser.id, new Date(nowMs - 2 * 60 * 60 * 1000));
 
     // Also create a session belonging to studentUser
-    const studentSid = await createJwtSession(studentUser.id, new Date('2026-11-30T03:30:00Z'));
+    const studentSid = await createJwtSession(studentUser.id, new Date(nowMs - 90 * 60 * 1000));
     const studentSessionRow = Array.from(mem.current!.sessions.values()).find(
       (s) => s.sessionToken === studentSid,
     )!;

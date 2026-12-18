@@ -1,45 +1,20 @@
-import { getTranslations } from 'next-intl/server';
-import { parentService } from '@/services/api-client';
-import { ParentDashboardView } from '@/modules/dashboards/components/parent-dashboard-view';
+import { getParentChildOverviewBundleQuery } from '@/modules/parents/queries';
+import { ParentOverviewClient } from './parent-overview-client';
+
+export const dynamic = 'force-dynamic';
 
 export default async function ParentDashboard({
   params,
+  searchParams,
 }: {
   params: { locale: string };
+  searchParams?: { linkId?: string };
 }) {
   const locale = params.locale === 'en' ? 'en' : 'vi';
-  const t = await getTranslations('parent');
-  const children = await parentService.getChildren().catch(() => []);
-
-  return (
-    <ParentDashboardView
-      students={children}
-      locale={locale}
-      labels={{
-        title: t('title'),
-        description: t('description'),
-        notice: t('notice'),
-        selectChild: t('selectChild'),
-        selectedChild: t('selectedChild'),
-        classLabel: t('classLabel'),
-        gradeLabel: t('gradeLabel'),
-        tutorLabel: t('tutorLabel'),
-        nextLesson: t('nextLesson'),
-        scheduleTitle: t('scheduleTitle'),
-        learningProgress: t('learningProgress'),
-        attendance: t('attendance'),
-        averageScore: t('averageScore'),
-        publishedFeedback: t('publishedFeedback'),
-        skillNames: {
-          listening: t('skillListening'),
-          speaking: t('skillSpeaking'),
-          writing: t('skillWriting'),
-          grammar: t('skillGrammar'),
-          problemSolving: t('skillProblemSolving'),
-          algebra: t('skillAlgebra'),
-        },
-        noChildren: t('noChildren'),
-      }}
-    />
-  );
+  const linkId =
+    typeof searchParams?.linkId === 'string' && searchParams.linkId.trim()
+      ? searchParams.linkId.trim()
+      : undefined;
+  const bundle = await getParentChildOverviewBundleQuery(linkId);
+  return <ParentOverviewClient locale={locale} bundle={bundle} />;
 }

@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { isSelfStudyEnabled } from '@/lib/feature-flags';
 import { completeOnboardingAction } from '@/modules/accounts/actions';
 import { getRoleLandingPath } from '@/modules/accounts/contracts/auth-contract';
 import { getAuthStatus } from '@/modules/accounts/auth';
@@ -41,7 +42,11 @@ export default async function OnboardingPage({
               {t('errors.forbidden')}
             </p>
           )}
-          {(['tutor', 'independent_learner'] as const).map((role) => (
+          {(
+            isSelfStudyEnabled()
+              ? (['tutor', 'independent_learner'] as const)
+              : (['tutor'] as const)
+          ).map((role) => (
             <form action={completeOnboardingAction} key={role}>
               <input type="hidden" name="locale" value={locale} />
               <input type="hidden" name="role" value={role} />

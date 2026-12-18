@@ -2023,4 +2023,138 @@ describe('Module 04 — Assessments, Question Bank, Auto-Grading, Submissions & 
     // Speaking requires manual grading -> publishedScore remains null
     expect(submittedSpeaking.publishedScore).toBeNull();
   });
+
+  it('9. creates quick class file/image assignment without title, denies non-owner tutor, and exposes attachments to enrolled students', async () => {
+    const {
+      createQuickClassAssignment,
+      getStudentAssignmentDetail,
+      listClassAssignmentsForTutor,
+      listStudentAssignments,
+    } = await import('../services/assignment-service');
+    const { uploadAssessmentAttachment } = await import('../services/attachment-service');
+
+    // Upload a valid PNG image with PNG magic bytes (89 50 4E 47 0D 0A 1A 0A)
+    const validPng = Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      Buffer.from('fake-png-payload-for-quick-assignment'),
+    ]);
+
+    const stagedImg = await uploadAssessmentAttachment(
+      {
+        purpose: 'ASSIGNMENT',
+        fileBuffer: validPng,
+        fileName: 'homework_sheet.png',
+        declaredMimeType: 'image/png',
+      },
+      tutorA,
+    );
+
+    const dueAtIso = new Date('2026-12-11T21:30:00.000Z').toISOString();
+
+    // Non-owner tutor (tutorB) must be denied with FORBIDDEN (403)
+    await expect(
+      createQuickClassAssignment(
+        {
+          classId: 'cls_a1',
+          attachmentIds: [stagedImg.id],
+          dueAt: dueAtIso,
+        },
+        tutorB,
+      ),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+
+    // Owner tutor (tutorA) creates quick class assignment WITHOUT title
+    const created = await createQuickClassAssignment(
+      {
+        classId: 'cls_a1',
+        attachmentIds: [stagedImg.id],
+        dueAt: dueAtIso,
+      },
+      tutorA,
+    );
+
+    expect(created.status).toBe('PUBLISHED');
+    expect(created.targetScope).toBe('CLASS');
+    expect(created.title).toMatch(/^Bài tập \d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/);
+    expect(created.questions).toHaveLength(0);
+    expect(created.attachments).toHaveLength(1);
+    expect(created.attachments[0]?.fileName).toBe('homework_sheet.png');
+    expect(created.attachments[0]?.detectedMimeType).toBe('image/png');
+
+    // Tutor lists class assignments with attachments & submissionCount
+    const classList = await listClassAssignmentsForTutor('cls_a1', tutorA);
+    const found = classList.find((item) => item.id === created.id);
+    expect(found).toBeDefined();
+    expect(found?.submissionCount).toBe(0);
+    expect(found?.attachments).toHaveLength(1);
+    expect(found?.attachments[0]?.downloadUrl).toBe(
+      `/api/v1/assessments/attachments/${created.attachments[0]!.id}/download`,
+    );
+
+    // Non-owner tutor cannot list class assignments
+    await expect(
+      listClassAssignmentsForTutor('cls_a1', tutorB),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+
+    // Enrolled student (student1) immediately sees the published assignment and its attachment
+    const studentList = await listStudentAssignments(undefined, student1);
+    expect(studentList.some((item) => item.assignmentId === created.id)).toBe(true);
+
+    const studentDetail = await getStudentAssignmentDetail(created.id, student1);
+    expect(studentDetail).not.toBeNull();
+    expect(studentDetail?.questions).toHaveLength(0);
+    expect(studentDetail?.attachments).toHaveLength(1);
+    expect(studentDetail?.attachments[0]?.fileName).toBe('homework_sheet.png');
+    expect(studentDetail?.attachments[0]?.detectedMimeType).toBe('image/png');
+  });
+
+  it('10. returns newly created & published CLASS-wide assignments immediately to enrolled students and excludes unenrolled outsiders', async () => {
+    const {
+      createTutorAssignment,
+      listStudentAssignments,
+      publishTutorAssignment,
+    } = await import('../services/assignment-service');
+    const dueAtIso = new Date(Date.now() + 3 * 86_400_000).toISOString();
+
+    const draftAssignment = await createTutorAssignment(
+      {
+        classId: 'cls_a1',
+        title: 'Unit 5 Reading Comprehension',
+        instructions: 'Read the passage carefully and answer all questions.',
+        targetScope: 'CLASS',
+        dueAt: dueAtIso,
+        latePolicy: 'ALLOW_LATE',
+        allowResubmission: true,
+        publishNow: false,
+        customQuestions: [
+          {
+            questionType: 'TRUE_FALSE',
+            prompt: 'The author supports renewable energy.',
+            points: 5,
+            metadata: { correctBoolean: true },
+          },
+        ],
+      },
+      tutorA,
+    );
+
+    // Draft assignment is not visible to enrolled student yet
+    const beforePublish = await listStudentAssignments({ classId: 'cls_a1' }, student1);
+    expect(beforePublish.some((item) => item.assignmentId === draftAssignment.id)).toBe(false);
+
+    // Once tutor publishes the CLASS-wide assignment, enrolled student sees it immediately
+    const published = await publishTutorAssignment(draftAssignment.id, tutorA);
+    expect(published.status).toBe('PUBLISHED');
+
+    const afterPublish = await listStudentAssignments({ classId: 'cls_a1' }, student1);
+    const matched = afterPublish.find((item) => item.assignmentId === draftAssignment.id);
+    expect(matched).toBeDefined();
+    expect(matched?.title).toBe('Unit 5 Reading Comprehension');
+    expect(matched?.classId).toBe('cls_a1');
+    expect(matched?.timingStatus).toBe('NOT_SUBMITTED');
+
+    // Unenrolled outsider student never sees the class assignment
+    const outsiderList = await listStudentAssignments(undefined, outsiderStudent);
+    expect(outsiderList.some((item) => item.assignmentId === draftAssignment.id)).toBe(false);
+  });
 });

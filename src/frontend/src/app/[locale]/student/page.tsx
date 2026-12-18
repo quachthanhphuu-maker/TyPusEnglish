@@ -1,5 +1,7 @@
 import { getTranslations } from 'next-intl/server';
 import { getAuthStatus } from '@/modules/accounts/auth';
+
+export const dynamic = 'force-dynamic';
 import { StudentDashboardView } from '@/modules/dashboards/components/student-dashboard-view';
 import { getStudentDisplayName } from '@/modules/dashboards/lib/student-helpers';
 import { studentService } from '@/services/api-client';

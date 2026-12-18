@@ -67,6 +67,8 @@ export async function createTutorClass(
       maxStudents: input.maxStudents,
       timezone: input.timezone,
       description: input.description,
+      zaloPhone: input.zaloPhone,
+      zaloGroupUrl: input.zaloGroupUrl,
     });
 
     await appendClassAuditEvent(tx, {
@@ -211,6 +213,8 @@ export async function updateTutorClass(
     if (input.proficiencyTag !== undefined) updateData.proficiencyTag = input.proficiencyTag;
     if (input.timezone !== undefined) updateData.timezone = input.timezone;
     if (input.description !== undefined) updateData.description = input.description;
+    if (input.zaloPhone !== undefined) updateData.zaloPhone = input.zaloPhone;
+    if (input.zaloGroupUrl !== undefined) updateData.zaloGroupUrl = input.zaloGroupUrl;
 
     await updateClassRecord(tx, classId, updateData);
     if (nextClassType === 'ONE_TO_ONE' && locked.class_type !== 'ONE_TO_ONE') {

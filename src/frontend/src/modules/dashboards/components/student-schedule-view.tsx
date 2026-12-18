@@ -2,6 +2,8 @@ import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 import { CalendarDays } from 'lucide-react';
 import type { ClassSummaryDTO, LessonSummaryDTO } from '@/types';
+import type { StudentLessonItemDTO } from '@/modules/lessons/contracts/lesson-contract';
+import { StudentScheduleClient } from '@/app/[locale]/student/schedule/student-schedule-client';
 import { formatStudentDateTime } from '../lib/student-helpers';
 
 export async function StudentScheduleView({
@@ -9,12 +11,20 @@ export async function StudentScheduleView({
   basePath,
   classes,
   schedule,
+  realLessons,
 }: {
   locale: 'vi' | 'en';
   basePath: string;
   classes: ClassSummaryDTO[];
   schedule: LessonSummaryDTO[];
+  realLessons?: StudentLessonItemDTO[];
 }) {
+  if (realLessons !== undefined) {
+    return (
+      <StudentScheduleClient locale={locale} initialLessons={realLessons} />
+    );
+  }
+
   const isEn = locale === 'en';
   const t = await getTranslations('student');
 

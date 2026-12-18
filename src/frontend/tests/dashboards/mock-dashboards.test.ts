@@ -1,11 +1,32 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { selectParentChild } from '@/modules/dashboards/lib/select-parent-child';
-import { parentService, studentService, tutorService } from '@/services/api-client';
+import {
+  isMockMode,
+  parentService,
+  studentService,
+  tutorService,
+} from '@/services/api-client';
+
+const originalUseMock = process.env.NEXT_PUBLIC_USE_MOCK;
 
 describe('role dashboard mock data', () => {
   beforeEach(() => {
     vi.stubEnv('NODE_ENV', 'development');
-    vi.stubEnv('NEXT_PUBLIC_USE_MOCK', 'true');
+    process.env.NEXT_PUBLIC_USE_MOCK = 'true';
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    if (originalUseMock === undefined) {
+      delete process.env.NEXT_PUBLIC_USE_MOCK;
+    } else {
+      process.env.NEXT_PUBLIC_USE_MOCK = originalUseMock;
+    }
+  });
+
+  it('disables mock mode when NEXT_PUBLIC_USE_MOCK is unset', () => {
+    delete process.env.NEXT_PUBLIC_USE_MOCK;
+    expect(isMockMode()).toBe(false);
   });
 
   it('provides a tutor schedule and only submissions that still need grading', async () => {

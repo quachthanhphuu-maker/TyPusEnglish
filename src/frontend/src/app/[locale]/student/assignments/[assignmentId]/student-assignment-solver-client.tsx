@@ -1072,6 +1072,35 @@ export function StudentAssignmentSolverClient({
               </a>
             ))}
           </div>
+
+          {detail.attachments.some((att) =>
+            att.detectedMimeType?.startsWith('image/'),
+          ) && (
+            <div className="grid gap-3 pt-2 sm:grid-cols-2">
+              {detail.attachments
+                .filter((att) => att.detectedMimeType?.startsWith('image/'))
+                .map((att) => (
+                  <a
+                    key={`preview-${att.id}`}
+                    href={`/api/v1/assessments/attachments/${att.id}/download`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="group overflow-hidden rounded-xl border border-[#243244] bg-[#0B131E] block"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={`/api/v1/assessments/attachments/${att.id}/download`}
+                      alt={att.fileName}
+                      className="max-h-72 w-full object-contain bg-[#060C14] transition group-hover:opacity-90"
+                    />
+                    <div className="flex items-center justify-between px-3 py-2 text-[11px] text-slate-300">
+                      <span className="truncate">{att.fileName}</span>
+                      <Download className="h-3.5 w-3.5 shrink-0 text-sky-400" />
+                    </div>
+                  </a>
+                ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -1094,11 +1123,14 @@ export function StudentAssignmentSolverClient({
 
       {/* Main Solver Form */}
       <form onSubmit={handleSubmitWork} className="space-y-4">
-        <h2 className="text-sm font-bold text-white">
-          {tStu('questionsHeading', { count: detail.questions.length })}
-        </h2>
-
-        {detail.questions.map((q, idx) => renderQuestionSolver(q, idx))}
+        {detail.questions.length > 0 && (
+          <>
+            <h2 className="text-sm font-bold text-white">
+              {tStu('questionsHeading', { count: detail.questions.length })}
+            </h2>
+            {detail.questions.map((q, idx) => renderQuestionSolver(q, idx))}
+          </>
+        )}
 
         {/* Submission File Upload (PDF/JPEG/PNG <= 10 MB, max 5 files) */}
         <div className="rounded-2xl border border-[#1E293B] bg-[#131E2B] p-5 space-y-4 text-xs">

@@ -79,7 +79,10 @@ const VIDEO_HOTSPOTS: HotspotItem[] = [
     titleKey: 'home.orbitObjects.english.title',
     descKey: 'home.orbitObjects.english.desc',
     actionKey: 'home.orbitObjects.english.action',
-    targetHref: '/self-study',
+    targetHref:
+      process.env.NEXT_PUBLIC_ENABLE_SELF_STUDY === 'true'
+        ? '/self-study'
+        : '/register',
     isExternalSection: false,
     // Bottom-right 'A' tile in the video
     xPercent: 88,

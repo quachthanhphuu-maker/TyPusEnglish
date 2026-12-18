@@ -9,11 +9,13 @@ import type {
   StudentAssignmentListItemDTO,
   TutorAssignmentDetailDTO,
   TutorAssignmentSummaryDTO,
+  TutorClassAssignmentItemDTO,
   TutorSubmissionDetailDTO,
 } from './contracts/assessment-contract';
 import {
   getStudentAssignmentDetail,
   getTutorAssignmentDetail,
+  listClassAssignmentsForTutor,
   listStudentAssignments,
   listTutorAssignments,
 } from './services/assignment-service';
@@ -45,6 +47,12 @@ export async function listTutorAssignmentsQuery(filters?: {
   status?: AssignmentStatus | 'ALL';
 }): Promise<TutorAssignmentSummaryDTO[]> {
   return listTutorAssignments(filters);
+}
+
+export async function listClassAssignmentsForTutorQuery(
+  classId: string,
+): Promise<TutorClassAssignmentItemDTO[]> {
+  return listClassAssignmentsForTutor(classId);
 }
 
 export async function getTutorAssignmentDetailQuery(

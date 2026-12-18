@@ -8,7 +8,7 @@ import type {
   StorageObjectMetadata,
   StoragePutInput,
 } from '../contracts/file-contract';
-import { MaterialDomainError } from '@/modules/materials/lib/errors';
+import { FileStorageDomainError } from '../contracts/file-errors';
 
 const SAFE_SEGMENT_RE = /^[a-zA-Z0-9._-]+$/;
 const EMPTY_PAYLOAD_SHA256 =
@@ -16,12 +16,12 @@ const EMPTY_PAYLOAD_SHA256 =
 
 export function sanitizeObjectKey(rawKey: string): string {
   if (typeof rawKey !== 'string') {
-    throw new MaterialDomainError('VALIDATION_ERROR', { objectKey: 'INVALID_OBJECT_KEY' });
+    throw new FileStorageDomainError('VALIDATION_ERROR', { objectKey: 'INVALID_OBJECT_KEY' });
   }
 
   const normalized = rawKey.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
   if (!normalized || normalized.length > 512 || normalized.includes('\0')) {
-    throw new MaterialDomainError('VALIDATION_ERROR', { objectKey: 'INVALID_OBJECT_KEY' });
+    throw new FileStorageDomainError('VALIDATION_ERROR', { objectKey: 'INVALID_OBJECT_KEY' });
   }
 
   const segments = normalized.split('/');
@@ -32,7 +32,7 @@ export function sanitizeObjectKey(rawKey: string): string {
       segment === '..' ||
       !SAFE_SEGMENT_RE.test(segment)
     ) {
-      throw new MaterialDomainError('FORBIDDEN', { objectKey: 'PATH_TRAVERSAL_REJECTED' });
+      throw new FileStorageDomainError('FORBIDDEN', { objectKey: 'PATH_TRAVERSAL_REJECTED' });
     }
   }
 
@@ -82,7 +82,7 @@ export class LocalPrivateStorageProvider implements IPrivateStorageProvider {
       : `${this.rootDir}${path.sep}`;
 
     if (!fullPath.startsWith(rootWithSep)) {
-      throw new MaterialDomainError('FORBIDDEN', { objectKey: 'PATH_TRAVERSAL_REJECTED' });
+      throw new FileStorageDomainError('FORBIDDEN', { objectKey: 'PATH_TRAVERSAL_REJECTED' });
     }
 
     return { safeKey, fullPath };
@@ -105,7 +105,7 @@ export class LocalPrivateStorageProvider implements IPrivateStorageProvider {
       return await fs.readFile(fullPath);
     } catch (error) {
       if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') {
-        throw new MaterialDomainError('ATTACHMENT_NOT_FOUND');
+        throw new FileStorageDomainError('ATTACHMENT_NOT_FOUND');
       }
       throw error;
     }
@@ -264,7 +264,7 @@ export class S3PrivateStorageProvider implements IPrivateStorageProvider {
     });
 
     if (!response.ok) {
-      throw new MaterialDomainError('INTERNAL_ERROR');
+      throw new FileStorageDomainError('INTERNAL_ERROR');
     }
 
     return {
@@ -285,10 +285,10 @@ export class S3PrivateStorageProvider implements IPrivateStorageProvider {
     });
 
     if (response.status === 404) {
-      throw new MaterialDomainError('ATTACHMENT_NOT_FOUND');
+      throw new FileStorageDomainError('ATTACHMENT_NOT_FOUND');
     }
     if (!response.ok) {
-      throw new MaterialDomainError('INTERNAL_ERROR');
+      throw new FileStorageDomainError('INTERNAL_ERROR');
     }
 
     return Buffer.from(await response.arrayBuffer());
@@ -309,7 +309,7 @@ export class S3PrivateStorageProvider implements IPrivateStorageProvider {
       return;
     }
 
-    throw new MaterialDomainError('INTERNAL_ERROR');
+    throw new FileStorageDomainError('INTERNAL_ERROR');
   }
 }
 

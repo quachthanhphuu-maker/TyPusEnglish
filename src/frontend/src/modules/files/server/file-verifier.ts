@@ -6,7 +6,7 @@ import {
   FILE_UPLOAD_LIMITS,
   TUTOR_MATERIAL_ALLOWED_MIME_TYPES,
 } from '../contracts/file-contract';
-import { MaterialDomainError } from '@/modules/materials/lib/errors';
+import { FileStorageDomainError } from '../contracts/file-errors';
 
 export interface VerifyFileInput {
   buffer: Buffer | Uint8Array;
@@ -154,7 +154,7 @@ export function verifyUploadedFile(input: VerifyFileInput): VerifiedFileResult {
   const allowedMimeTypes = input.allowedMimeTypes ?? TUTOR_MATERIAL_ALLOWED_MIME_TYPES;
 
   if (buf.byteLength > maxBytes) {
-    throw new MaterialDomainError('FILE_TOO_LARGE');
+    throw new FileStorageDomainError('FILE_TOO_LARGE');
   }
 
   const sanitizedFileName = sanitizeUploadFileName(input.fileName);
@@ -167,11 +167,11 @@ export function verifyUploadedFile(input: VerifyFileInput): VerifiedFileResult {
   }
 
   if (!effectiveMime || !allowedMimeTypes.includes(effectiveMime)) {
-    throw new MaterialDomainError('UNSUPPORTED_FILE_TYPE');
+    throw new FileStorageDomainError('UNSUPPORTED_FILE_TYPE');
   }
 
   if (buf.byteLength === 0 || !matchesMagicSignature(effectiveMime, buf)) {
-    throw new MaterialDomainError('FILE_SIGNATURE_MISMATCH');
+    throw new FileStorageDomainError('FILE_SIGNATURE_MISMATCH');
   }
 
   const checksumSha256 = crypto.createHash('sha256').update(buf).digest('hex');

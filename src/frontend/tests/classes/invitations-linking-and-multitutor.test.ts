@@ -253,9 +253,9 @@ describe('Invitations, Account Linking to Manual Profiles, Race Conditions, and 
       gradeLevel: 'Lớp 10',
       classType: 'ONE_TO_ONE',
     });
-    await expect(rotateClassJoinCode(tutorEnglish, oneToOne.id)).rejects.toMatchObject({
-      code: 'CLASS_CODE_NOT_ALLOWED_FOR_ONE_TO_ONE',
-    });
+    const oneToOneCode = await rotateClassJoinCode(tutorEnglish, oneToOne.id);
+    expect(oneToOneCode.maxUses).toBe(1);
+    expect(oneToOneCode.joinCode.length).toBeGreaterThanOrEqual(6);
 
     const englishGroup = await createTutorClass(tutorEnglish, {
       name: 'Lớp Nhóm IELTS 10A',

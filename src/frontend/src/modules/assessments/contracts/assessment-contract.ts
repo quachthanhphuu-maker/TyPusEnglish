@@ -416,6 +416,35 @@ export interface CreateAssignmentInput {
   attachedMaterialIds?: string[];
 }
 
+export interface CreateQuickClassAssignmentInput {
+  classId: string;
+  attachmentIds: string[];
+  dueAt: string;
+  openAt?: string | null;
+}
+
+export interface TutorClassAssignmentAttachmentDTO {
+  id: string;
+  fileName: string;
+  detectedMimeType: string;
+  sizeBytes: number;
+  downloadUrl: string;
+}
+
+export interface TutorClassAssignmentItemDTO {
+  id: string;
+  classId: string;
+  title: string;
+  status: AssignmentStatus;
+  dueAt: string;
+  openAt: string | null;
+  createdAt: string;
+  publishedAt: string | null;
+  submissionCount: number;
+  assignedCount: number;
+  attachments: TutorClassAssignmentAttachmentDTO[];
+}
+
 export interface UpdateAssignmentInput {
   title?: string;
   instructions?: string | null;

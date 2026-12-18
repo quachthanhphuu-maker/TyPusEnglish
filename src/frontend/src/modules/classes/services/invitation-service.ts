@@ -4,14 +4,16 @@ import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
 import { getAuthStatus } from '@/modules/accounts/auth';
 import type { UserDTO } from '@/modules/accounts/contracts/auth-contract';
-import { sendGmailApiMessage } from '@/modules/accounts/lib/gmail-api';
+import { sendGmailApiMessage } from '@/lib/gmail-api';
 import {
   ensureDefaultWorkspacePreference,
   grantVerifiedInvitationRole,
   verifyInvitationRecipientEmail,
-} from '@/modules/accounts/services/account-service';
+} from '@/modules/accounts/public-api';
 import type {
   ActiveDirectInviteSummaryDTO,
+  ClassCodeInvitationPreviewDTO,
+  ClassInviteLinkDTO,
   ClassJoinRequestResolutionDTO,
   ClassJoinRequestTutorDTO,
   DirectInvitationPreviewDTO,
@@ -30,6 +32,7 @@ import {
   generateClassJoinCode,
   generateDirectInviteToken,
   hashInvitationSecret,
+  normalizeClassJoinCode,
 } from '../lib/invitation-crypto';
 import {
   maskRecipientEmailHint,
@@ -44,6 +47,8 @@ import {
   consumeClassCodeSlotAtomic,
   createClassInvitationRecord,
   createClassJoinRequestRecord,
+  findActiveClassCodeForClass,
+  findClassCodePreviewByTokenHash,
   findClassInvitationByIdInClass,
   findClassInvitationByTokenHash,
   findDirectInvitationPreviewByTokenHash,
@@ -368,9 +373,8 @@ export async function rotateClassJoinCode(
     ) {
       throw new ClassDomainError('FORBIDDEN');
     }
-    if (locked.class_type === 'ONE_TO_ONE') {
-      throw new ClassDomainError('CLASS_CODE_NOT_ALLOWED_FOR_ONE_TO_ONE');
-    }
+    const effectiveMaxUses =
+      locked.class_type === 'ONE_TO_ONE' ? 1 : input.maxUses;
 
     await revokeActiveClassCodes(tx, classId, now);
 
@@ -379,8 +383,8 @@ export async function rotateClassJoinCode(
       ownerTutorId: actor.id,
       mode: 'CLASS_CODE',
       tokenHash,
-      codeHint,
-      maxUses: input.maxUses,
+      codeHint: joinCode,
+      maxUses: effectiveMaxUses,
       expiresAt,
       createdById: actor.id,
     });
@@ -390,7 +394,7 @@ export async function rotateClassJoinCode(
       action: 'CLASS_CODE_ROTATED',
       targetType: 'INVITATION',
       targetId: record.id,
-      metadata: { classId, maxUses: input.maxUses },
+      metadata: { classId, maxUses: effectiveMaxUses },
     });
 
     return record;
@@ -403,6 +407,83 @@ export async function rotateClassJoinCode(
     maxUses: created.maxUses,
     expiresAt: created.expiresAt.toISOString(),
   };
+}
+
+export async function getOrCreateClassInviteLink(
+  actor: UserDTO,
+  rawClassId: unknown,
+): Promise<ClassInviteLinkDTO> {
+  const classId = parseClassInput(ResourceIdSchema, rawClassId);
+  if (!actor.roles.includes('tutor')) {
+    throw new ClassDomainError('FORBIDDEN');
+  }
+
+  const now = new Date();
+
+  return prisma.$transaction(async (tx) => {
+    const locked = await lockClassForUpdate(tx, classId);
+    if (!locked || locked.owner_tutor_id !== actor.id) {
+      throw new ClassDomainError('CLASS_NOT_FOUND');
+    }
+    if (locked.status !== 'ACTIVE') {
+      throw new ClassDomainError('CLASS_ARCHIVED');
+    }
+    if (
+      !canClass(actor, 'invitation:manage', {
+        ownerTutorId: locked.owner_tutor_id,
+        classStatus: locked.status,
+      })
+    ) {
+      throw new ClassDomainError('FORBIDDEN');
+    }
+
+    const existing = await findActiveClassCodeForClass(tx, classId, actor.id, now);
+    if (existing && existing.usedCount < existing.maxUses && existing.codeHint) {
+      const normalized = normalizeClassJoinCode(existing.codeHint);
+      if (normalized && hashInvitationSecret(normalized) === existing.tokenHash) {
+        return {
+          invitationId: existing.id,
+          code: normalized,
+          invitePath: `/invite?code=${normalized}`,
+          expiresAt: existing.expiresAt.toISOString(),
+        };
+      }
+    }
+
+    const joinCode = generateClassJoinCode();
+    const tokenHash = hashInvitationSecret(joinCode);
+    const expiresAt = new Date(now.getTime() + 30 * DAY_MS);
+    const maxUses =
+      locked.class_type === 'ONE_TO_ONE' ? 1 : Math.max(locked.max_students, 30);
+
+    await revokeActiveClassCodes(tx, classId, now);
+
+    const record = await createClassInvitationRecord(tx, {
+      classId,
+      ownerTutorId: actor.id,
+      mode: 'CLASS_CODE',
+      tokenHash,
+      codeHint: joinCode,
+      maxUses,
+      expiresAt,
+      createdById: actor.id,
+    });
+
+    await appendClassAuditEvent(tx, {
+      actorUserId: actor.id,
+      action: 'CLASS_CODE_ROTATED',
+      targetType: 'INVITATION',
+      targetId: record.id,
+      metadata: { classId, maxUses },
+    });
+
+    return {
+      invitationId: record.id,
+      code: joinCode,
+      invitePath: `/invite?code=${joinCode}`,
+      expiresAt: record.expiresAt.toISOString(),
+    };
+  });
 }
 
 export async function revokeClassInvitation(
@@ -617,8 +698,7 @@ export async function submitClassCodeJoinRequest(
     invitation.revokedAt ||
     invitation.expiresAt <= now ||
     invitation.usedCount >= invitation.maxUses ||
-    invitation.class.status !== 'ACTIVE' ||
-    invitation.class.classType === 'ONE_TO_ONE'
+    invitation.class.status !== 'ACTIVE'
   ) {
     throw new ClassDomainError('INVITATION_INVALID');
   }
@@ -972,5 +1052,229 @@ export async function previewDirectStudentInvitation(
     tutorName,
     recipientEmailHint: maskRecipientEmailHint(invitation.recipientEmail),
     expiresAt: invitation.expiresAt.toISOString(),
+  };
+}
+
+export async function previewClassCodeInvitation(
+  rawCode: unknown,
+  now: Date = new Date(),
+): Promise<ClassCodeInvitationPreviewDTO> {
+  const normalized = normalizeClassJoinCode(rawCode);
+  if (!normalized) {
+    return {
+      valid: false,
+      className: null,
+      subjectCode: null,
+      customSubjectLabel: null,
+      gradeLevel: null,
+      classType: null,
+      tutorName: null,
+      isFull: false,
+      expired: false,
+      revoked: false,
+    };
+  }
+
+  const tokenHash = hashInvitationSecret(normalized);
+  const invitation = await findClassCodePreviewByTokenHash(prisma, tokenHash);
+  if (!invitation || invitation.mode !== 'CLASS_CODE') {
+    return {
+      valid: false,
+      className: null,
+      subjectCode: null,
+      customSubjectLabel: null,
+      gradeLevel: null,
+      classType: null,
+      tutorName: null,
+      isFull: false,
+      expired: false,
+      revoked: false,
+    };
+  }
+
+  const revoked = Boolean(invitation.revokedAt) || invitation.class.status !== 'ACTIVE';
+  const expired = invitation.expiresAt <= now;
+  const activeCount = invitation.class._count.enrollments;
+  const isFull =
+    activeCount >= invitation.class.maxStudents ||
+    invitation.usedCount >= invitation.maxUses;
+
+  const tutorName =
+    invitation.class.ownerTutor.name?.trim() ||
+    invitation.class.ownerTutor.username?.trim() ||
+    'Tutor';
+
+  return {
+    valid: !revoked && !expired && !isFull,
+    className: invitation.class.name,
+    subjectCode: invitation.class.subject,
+    customSubjectLabel:
+      invitation.class.subject === 'OTHER' ? invitation.class.customSubjectLabel : null,
+    gradeLevel: invitation.class.gradeLevel,
+    classType: invitation.class.classType,
+    tutorName,
+    isFull,
+    expired,
+    revoked,
+  };
+}
+
+export async function joinClassByCode(
+  actor: UserDTO,
+  rawInput: unknown,
+  locale: 'vi' | 'en' = 'vi',
+): Promise<RedeemedInvitationResultDTO> {
+  if (!canClass(actor, 'invitation:submit_code')) {
+    throw new ClassDomainError('FORBIDDEN');
+  }
+
+  let parsed: {
+    code: string;
+    fullName: string | null | undefined;
+    contactPhone: string | null | undefined;
+    studentNote: string | null | undefined;
+  };
+  try {
+    parsed = parseClassInput(SubmitClassCodeJoinSchema, rawInput);
+  } catch (err) {
+    if (err instanceof ClassDomainError) throw err;
+    throw new ClassDomainError('INVITATION_INVALID');
+  }
+
+  const now = new Date();
+  const tokenHash = hashInvitationSecret(parsed.code);
+  await enforceClassesRateLimit(
+    [
+      { key: `join-code-user:${actor.id}`, limit: 10, windowMs: INVITE_REDEEM_WINDOW_MS },
+      {
+        key: `join-code-ip:${getClientIpFromContext()}`,
+        limit: 20,
+        windowMs: INVITE_REDEEM_WINDOW_MS,
+      },
+      { key: `join-code-hash:${tokenHash}`, limit: 25, windowMs: INVITE_REDEEM_WINDOW_MS },
+    ],
+    now,
+  );
+
+  const invitation = await findClassInvitationByTokenHash(prisma, tokenHash);
+  if (
+    !invitation ||
+    invitation.mode !== 'CLASS_CODE' ||
+    invitation.revokedAt ||
+    invitation.expiresAt <= now ||
+    invitation.usedCount >= invitation.maxUses ||
+    invitation.class.status !== 'ACTIVE'
+  ) {
+    throw new ClassDomainError('INVITATION_INVALID');
+  }
+
+  if (invitation.ownerTutorId === actor.id) {
+    throw new ClassDomainError('FORBIDDEN');
+  }
+
+  const result = await prisma.$transaction(async (tx) => {
+    const lockedClass = await lockClassForUpdate(tx, invitation.classId);
+    if (!lockedClass || lockedClass.status !== 'ACTIVE') {
+      throw new ClassDomainError('INVITATION_INVALID');
+    }
+
+    const existingProfile = await findStudentProfileByTutorAndUser(
+      tx,
+      invitation.ownerTutorId,
+      actor.id,
+    );
+
+    let studentProfileId: string;
+    if (existingProfile) {
+      if (existingProfile.status !== 'ACTIVE') {
+        throw new ClassDomainError('STUDENT_PROFILE_ARCHIVED');
+      }
+      const existingEnrollment = await findEnrollmentByClassAndProfile(
+        tx,
+        invitation.classId,
+        existingProfile.id,
+      );
+      if (existingEnrollment?.status === 'ACTIVE') {
+        throw new ClassDomainError('ALREADY_ENROLLED');
+      }
+      if (parsed.fullName || parsed.contactPhone || parsed.studentNote) {
+        await tx.studentProfile.update({
+          where: { id: existingProfile.id },
+          data: {
+            ...(parsed.fullName ? { fullName: parsed.fullName } : {}),
+            ...(parsed.contactPhone ? { contactPhone: parsed.contactPhone } : {}),
+            ...(parsed.studentNote ? { learningGoals: parsed.studentNote } : {}),
+          },
+        });
+      }
+      studentProfileId = existingProfile.id;
+    } else {
+      const resolvedName =
+        parsed.fullName?.trim() ||
+        actor.name?.trim() ||
+        actor.username?.trim() ||
+        actor.email ||
+        'Student';
+      const createdProfile = await createStudentProfileRecord(tx, {
+        ownerTutorId: invitation.ownerTutorId,
+        userId: actor.id,
+        fullName: resolvedName,
+        displayName: null,
+        contactEmail: actor.email ?? null,
+        contactPhone: parsed.contactPhone ?? null,
+        gradeLevel: null,
+        proficiencyLevel: 'UNSPECIFIED',
+        proficiencyTag: null,
+        learningGoals: parsed.studentNote ?? null,
+        tutorNotes: null,
+        linkedAt: now,
+      });
+      studentProfileId = createdProfile.id;
+    }
+
+    await enrollProfileInLockedClassTx(tx, {
+      actorUserId: actor.id,
+      lockedClass,
+      studentProfileId,
+      allowIdempotentExisting: false,
+      now,
+    });
+
+    const consumed = await consumeClassCodeSlotAtomic(
+      tx,
+      invitation.id,
+      invitation.maxUses,
+      now,
+    );
+    if (!consumed) {
+      throw new ClassDomainError('INVITATION_INVALID');
+    }
+
+    await grantVerifiedInvitationRole(tx, actor.id, 'STUDENT');
+    await ensureDefaultWorkspacePreference(tx, actor.id, 'STUDENT');
+
+    await appendClassAuditEvent(tx, {
+      actorUserId: actor.id,
+      action: 'DIRECT_INVITE_REDEEMED',
+      targetType: 'INVITATION',
+      targetId: invitation.id,
+      metadata: {
+        classId: invitation.classId,
+        studentProfileId,
+        mode: 'CLASS_CODE',
+      },
+    });
+
+    return {
+      classId: invitation.classId,
+      studentProfileId,
+    };
+  });
+
+  return {
+    classId: result.classId,
+    studentProfileId: result.studentProfileId,
+    grantedRole: 'student',
+    redirectPath: `/${locale}/student/classes/${result.classId}`,
   };
 }

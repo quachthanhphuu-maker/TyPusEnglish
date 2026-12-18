@@ -8,20 +8,11 @@ import { Logo } from '@/components/brand/logo';
 import { cn } from '@/lib/utils';
 import {
   LayoutDashboard,
-  BookOpen,
-  ClipboardList,
-  FileQuestion,
   GraduationCap,
   Calendar,
-  CalendarCheck,
   FileSpreadsheet,
-  Award,
-  Users,
   Wallet,
-  UserCog,
   Settings,
-  CreditCard,
-  HelpCircle,
   ChevronDown,
   ChevronsUpDown,
   PanelLeftClose,
@@ -66,32 +57,32 @@ export function TutorSidebar({
   const isPreview = Boolean(isPreviewProp || basePath.includes('/preview/'));
 
   const classesHref = isPreview ? `${basePath}#classes` : `/${locale}/tutor/classes`;
-  const materialsHref = isPreview ? `${basePath}#materials` : `/${locale}/tutor/materials`;
-  const assignmentsHref = isPreview ? `${basePath}#assignments` : `/${locale}/tutor/assignments`;
-  const assessmentsHref = isPreview ? `${basePath}#assessments` : `/${locale}/tutor/assessments`;
-  const studentsHref = isPreview ? `${basePath}#students` : `/${locale}/tutor/students`;
+  const scheduleHref = isPreview ? `${basePath}#schedule` : `/${locale}/tutor/schedule`;
+  const lessonsHref = isPreview ? `${basePath}#notebook` : `/${locale}/tutor/lessons`;
+  const aiHref = isPreview ? `${basePath}#ai` : `/${locale}/tutor/ai`;
+  const tuitionHref = isPreview ? `${basePath}#tuition` : `/${locale}/tutor/tuition`;
   const settingsHref = isPreview ? `${basePath}#settings` : `/${locale}/settings`;
 
   const isClassesActive =
     !isPreview &&
     (pathname === `/${locale}/tutor/classes` ||
       pathname.startsWith(`/${locale}/tutor/classes/`));
-  const isMaterialsActive =
+  const isScheduleActive =
     !isPreview &&
-    (pathname === `/${locale}/tutor/materials` ||
-      pathname.startsWith(`/${locale}/tutor/materials/`));
-  const isAssignmentsActive =
+    (pathname === `/${locale}/tutor/schedule` ||
+      pathname.startsWith(`/${locale}/tutor/schedule/`));
+  const isLessonsActive =
     !isPreview &&
-    (pathname === `/${locale}/tutor/assignments` ||
-      pathname.startsWith(`/${locale}/tutor/assignments/`));
-  const isAssessmentsActive =
+    (pathname === `/${locale}/tutor/lessons` ||
+      pathname.startsWith(`/${locale}/tutor/lessons/`));
+  const isAiActive =
     !isPreview &&
-    (pathname === `/${locale}/tutor/assessments` ||
-      pathname.startsWith(`/${locale}/tutor/assessments/`));
-  const isStudentsActive =
+    (pathname === `/${locale}/tutor/ai` ||
+      pathname.startsWith(`/${locale}/tutor/ai/`));
+  const isTuitionActive =
     !isPreview &&
-    (pathname === `/${locale}/tutor/students` ||
-      pathname.startsWith(`/${locale}/tutor/students/`));
+    (pathname === `/${locale}/tutor/tuition` ||
+      pathname.startsWith(`/${locale}/tutor/tuition/`));
   const isSettingsActive =
     !isPreview &&
     (pathname === `/${locale}/settings` || pathname.startsWith(`/${locale}/settings/`));
@@ -112,63 +103,28 @@ export function TutorSidebar({
       title: t('academicSection'),
       items: [
         {
-          label: t('materials'),
-          href: materialsHref,
-          icon: BookOpen,
-          active: isMaterialsActive,
-        },
-        {
           label: t('classes'),
           href: classesHref,
           icon: GraduationCap,
           active: isClassesActive,
         },
         {
-          label: t('assignments'),
-          href: assignmentsHref,
-          icon: ClipboardList,
-          active: isAssignmentsActive,
-        },
-        {
-          label: t('assessments'),
-          href: assessmentsHref,
-          icon: FileQuestion,
-          active: isAssessmentsActive,
-        },
-        {
           label: t('timetable'),
-          href: `${basePath}#schedule`,
+          href: scheduleHref,
           icon: Calendar,
-          active: false,
-        },
-        {
-          label: t('attendance'),
-          href: `${basePath}#attendance`,
-          icon: CalendarCheck,
-          active: false,
+          active: isScheduleActive,
         },
         {
           label: t('notebook'),
-          href: `${basePath}#notebook`,
+          href: lessonsHref,
           icon: FileSpreadsheet,
-          active: false,
+          active: isLessonsActive,
         },
         {
-          label: t('scorebook'),
-          href: `${basePath}#grades`,
-          icon: Award,
-          active: false,
-        },
-      ],
-    },
-    {
-      title: t('studentsSection'),
-      items: [
-        {
-          label: t('studentProfiles'),
-          href: studentsHref,
-          icon: Users,
-          active: isStudentsActive,
+          label: t('aiStudio'),
+          href: aiHref,
+          icon: Sparkles,
+          active: isAiActive,
         },
       ],
     },
@@ -177,10 +133,10 @@ export function TutorSidebar({
       items: [
         {
           label: t('tuition'),
-          href: `${basePath}#tuition`,
+          href: tuitionHref,
           icon: Wallet,
           hasSubmenu: true,
-          active: false,
+          active: isTuitionActive,
         },
       ],
     },
@@ -188,28 +144,10 @@ export function TutorSidebar({
 
   const bottomItems: MenuItem[] = [
     {
-      label: t('staff'),
-      href: `${basePath}#staff`,
-      icon: UserCog,
-      active: false,
-    },
-    {
       label: t('settings'),
       href: settingsHref,
       icon: Settings,
       active: isSettingsActive,
-    },
-    {
-      label: t('billing'),
-      href: `${basePath}#billing`,
-      icon: CreditCard,
-      active: false,
-    },
-    {
-      label: t('help'),
-      href: `${basePath}#help`,
-      icon: HelpCircle,
-      active: false,
     },
   ];
 

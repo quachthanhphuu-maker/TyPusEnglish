@@ -2,6 +2,7 @@ import 'server-only';
 
 import type {
   ActiveDirectInviteSummaryDTO,
+  ClassCodeInvitationPreviewDTO,
   ClassJoinRequestTutorDTO,
   DirectInvitationPreviewDTO,
   IClassService,
@@ -33,6 +34,7 @@ import {
 import {
   listTutorClassDirectInvitations,
   listTutorClassJoinRequests,
+  previewClassCodeInvitation,
   previewDirectStudentInvitation,
 } from './services/invitation-service';
 import {
@@ -101,6 +103,12 @@ export async function previewDirectInvitationQuery(
   token: string,
 ): Promise<DirectInvitationPreviewDTO> {
   return previewDirectStudentInvitation(token);
+}
+
+export async function previewClassCodeInvitationQuery(
+  code: string,
+): Promise<ClassCodeInvitationPreviewDTO> {
+  return previewClassCodeInvitation(code);
 }
 
 export class PrismaClassService implements IClassService {

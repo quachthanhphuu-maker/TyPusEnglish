@@ -77,6 +77,8 @@ export async function createClassRecord(
     maxStudents: number;
     timezone: string;
     description: string | null;
+    zaloPhone: string | null;
+    zaloGroupUrl: string | null;
   },
 ) {
   return db.class.create({ data });
@@ -162,6 +164,8 @@ export async function findClassDetailByOwner(
     timezone: record.timezone,
     archivedAt: record.archivedAt,
     description: record.description,
+    zaloPhone: record.zaloPhone,
+    zaloGroupUrl: record.zaloGroupUrl,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
     activeStudentCount: record._count.enrollments,
@@ -234,6 +238,8 @@ export async function listTutorClassesRecords(
       status: row.status,
       timezone: row.timezone,
       archivedAt: row.archivedAt,
+      zaloPhone: row.zaloPhone,
+      zaloGroupUrl: row.zaloGroupUrl,
       activeStudentCount: row._count.enrollments,
       pendingJoinRequestsCount: row._count.joinRequests,
     })),
@@ -273,6 +279,8 @@ export async function listStudentActiveEnrollmentViews(
           status: true,
           description: true,
           timezone: true,
+          zaloPhone: true,
+          zaloGroupUrl: true,
           ownerTutor: {
             select: {
               name: true,
@@ -332,6 +340,8 @@ export async function findStudentActiveEnrollmentForClass(
           status: true,
           description: true,
           timezone: true,
+          zaloPhone: true,
+          zaloGroupUrl: true,
           ownerTutor: {
             select: {
               name: true,

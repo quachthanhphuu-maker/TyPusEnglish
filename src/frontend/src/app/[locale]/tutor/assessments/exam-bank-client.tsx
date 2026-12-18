@@ -27,6 +27,7 @@ import {
   duplicateExamAction,
 } from '@/modules/assessments/actions';
 import { KNOWN_ASSESSMENT_ERRORS } from './_components/assessment-helpers';
+import { ZaloShareButton } from '@/components/shared/zalo-share-button';
 
 interface ExamBankClientProps {
   locale: 'vi' | 'en';
@@ -37,6 +38,7 @@ export function ExamBankClient({ locale, initialExams }: ExamBankClientProps) {
   const t = useTranslations('assessments');
   const tExams = useTranslations('assessments.exams');
   const tClasses = useTranslations('classes');
+  const tZalo = useTranslations('zalo');
 
   const [exams, setExams] = React.useState<ExamSummaryDTO[]>(initialExams);
   const [search, setSearch] = React.useState('');
@@ -311,16 +313,28 @@ export function ExamBankClient({ locale, initialExams }: ExamBankClientProps) {
                     <Copy className="h-3.5 w-3.5" />
                   </button>
                   {exam.status === 'ACTIVE' && (
-                    <button
-                      type="button"
-                      disabled={busyId === exam.id}
-                      aria-label={t('common.archive')}
-                      title={t('common.archive')}
-                      onClick={() => handleArchive(exam.id)}
-                      className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-500/15 hover:text-rose-300"
-                    >
-                      <Archive className="h-3.5 w-3.5" />
-                    </button>
+                    <>
+                      <ZaloShareButton
+                        compact
+                        label={tZalo('remindAssignment')}
+                        copiedLabel={tZalo('copiedHint')}
+                        message={
+                          locale === 'en'
+                            ? `[TyPusEnglish] Assignment "${exam.title}" (${exam.totalPoints} pts)\nOpen: ${typeof window !== 'undefined' ? window.location.origin : ''}/${locale}/student/assignments`
+                            : `[TyPusEnglish] Nhắc bài tập "${exam.title}" (${exam.totalPoints} điểm)\nLàm bài tại: ${typeof window !== 'undefined' ? window.location.origin : ''}/${locale}/student/assignments`
+                        }
+                      />
+                      <button
+                        type="button"
+                        disabled={busyId === exam.id}
+                        aria-label={t('common.archive')}
+                        title={t('common.archive')}
+                        onClick={() => handleArchive(exam.id)}
+                        className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-500/15 hover:text-rose-300"
+                      >
+                        <Archive className="h-3.5 w-3.5" />
+                      </button>
+                    </>
                   )}
                 </div>
               </div>

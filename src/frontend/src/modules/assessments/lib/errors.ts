@@ -60,7 +60,8 @@ interface MaterialDomainErrorLike {
 function isMaterialDomainError(error: unknown): error is MaterialDomainErrorLike {
   return (
     error instanceof Error &&
-    error.name === 'MaterialDomainError' &&
+    (error.name === 'MaterialDomainError' ||
+      error.name === 'FileStorageDomainError') &&
     'code' in error &&
     typeof (error as { code?: unknown }).code === 'string'
   );

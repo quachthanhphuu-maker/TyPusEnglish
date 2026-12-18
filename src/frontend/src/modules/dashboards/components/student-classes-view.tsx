@@ -1,7 +1,6 @@
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 import {
-  ArrowRight,
   BookOpen,
   CalendarDays,
   GraduationCap,
@@ -119,16 +118,6 @@ export async function StudentClassesView({
                       </span>
                     </p>
                   )}
-                </div>
-
-                <div className="mt-5 border-t border-[#1E293B] pt-4">
-                  <Link
-                    href={`${basePath}/classes/${item.id}`}
-                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[#0EA5E9]/30 bg-[#0EA5E9]/10 px-4 py-2 text-xs font-semibold text-[#38BDF8] transition-colors hover:bg-[#0EA5E9]/20"
-                  >
-                    <span>{t('viewClass')}</span>
-                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                  </Link>
                 </div>
               </li>
             );

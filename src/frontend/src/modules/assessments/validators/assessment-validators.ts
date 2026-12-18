@@ -457,6 +457,26 @@ export const CreateAssignmentSchema = z
     }
   });
 
+export const CreateQuickClassAssignmentSchema = z
+  .object({
+    classId: z.string().trim().min(1, 'CLASS_ID_REQUIRED'),
+    attachmentIds: z
+      .array(z.string().trim().min(1))
+      .min(1, 'ATTACHMENTS_REQUIRED')
+      .max(20),
+    dueAt: IsoDateTimeSchema,
+    openAt: IsoDateTimeSchema.nullable().optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.openAt && Date.parse(data.openAt) > Date.parse(data.dueAt)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['openAt'],
+        message: 'OPEN_AT_MUST_PRECEDE_DUE_AT',
+      });
+    }
+  });
+
 export const UpdateAssignmentSchema = z.object({
   title: z
     .string()

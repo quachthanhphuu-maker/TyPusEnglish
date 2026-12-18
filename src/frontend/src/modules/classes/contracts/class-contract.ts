@@ -96,6 +96,8 @@ export interface CreateClassInput {
   maxStudents?: number;
   timezone?: string;
   description?: string | null;
+  zaloPhone?: string | null;
+  zaloGroupUrl?: string | null;
 }
 
 export interface UpdateClassInput {
@@ -110,6 +112,8 @@ export interface UpdateClassInput {
   maxStudents?: number;
   timezone?: string;
   description?: string | null;
+  zaloPhone?: string | null;
+  zaloGroupUrl?: string | null;
 }
 
 export interface ListTutorClassesFilter {
@@ -180,7 +184,29 @@ export interface RotateClassCodeInput {
 
 export interface SubmitClassCodeJoinInput {
   code: string;
+  fullName?: string | null;
+  contactPhone?: string | null;
   studentNote?: string | null;
+}
+
+export interface ClassInviteLinkDTO {
+  invitationId: string;
+  code: string;
+  invitePath: string;
+  expiresAt: string;
+}
+
+export interface ClassCodeInvitationPreviewDTO {
+  valid: boolean;
+  className: string | null;
+  subjectCode: SubjectCode | null;
+  customSubjectLabel: string | null;
+  gradeLevel: string | null;
+  classType: ClassType | null;
+  tutorName: string | null;
+  isFull: boolean;
+  expired: boolean;
+  revoked: boolean;
 }
 
 export interface ResolveJoinRequestInput {
@@ -210,6 +236,9 @@ export interface TutorClassSummaryDTO {
   timezone: string;
   archivedAt: string | null;
   nextLesson?: string;
+  zaloPhone?: string | null;
+  zaloGroupUrl?: string | null;
+  tutorZaloUrl?: string | null;
 }
 
 export interface ActiveClassCodeSummaryDTO {
@@ -379,6 +408,9 @@ export interface StudentClassSummaryDTO {
   tutorName: string;
   joinedAt: string;
   nextLesson?: string;
+  zaloPhone?: string | null;
+  zaloGroupUrl?: string | null;
+  tutorZaloUrl?: string | null;
 }
 
 export interface StudentClassDetailDTO extends StudentClassSummaryDTO {

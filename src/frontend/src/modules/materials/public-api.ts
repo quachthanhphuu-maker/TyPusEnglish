@@ -1,9 +1,17 @@
 import 'server-only';
 
-import type { MaterialAttachmentBridgeDTO } from './contracts/material-contract';
+import { prisma } from '@/lib/db/prisma';
+import type {
+  MaterialAttachmentBridgeDTO,
+  StudentMaterialDetailDTO,
+} from './contracts/material-contract';
 import { MaterialDomainError } from './lib/errors';
 import * as repo from './repositories/material-repository';
-import { mapAudioMetadata, mapFlashcardSet } from './services/material-service';
+import {
+  mapAudioMetadata,
+  mapFlashcardSet,
+  toStudentMaterialDetailDTO,
+} from './services/material-service';
 
 /**
  * Server-only cross-module bridge for Wave 2 (Assessments — Task 04).
@@ -79,6 +87,230 @@ export async function verifyTutorOwnedMaterials(
       flashcardSet: mapFlashcardSet(material),
       audioMetadata: mapAudioMetadata(material),
     });
+  }
+
+  return result;
+}
+
+export interface LessonPlanBridgeDTO {
+  id: string;
+  ownerTutorId: string;
+  title: string;
+  subjectCode: string;
+  gradeLevel: string;
+  durationMinutes: number;
+  attachedMaterialIds: string[];
+}
+
+/**
+ * Server-only cross-module bridge for Wave 1 (Lessons — Task 05).
+ * Verifies that `lessonPlanId` exists and is strictly owned by `tutorId`.
+ */
+export async function verifyTutorOwnedLessonPlan(
+  tutorId: string,
+  lessonPlanId: string,
+): Promise<LessonPlanBridgeDTO> {
+  const normalizedTutorId = typeof tutorId === 'string' ? tutorId.trim() : '';
+  const normalizedPlanId = typeof lessonPlanId === 'string' ? lessonPlanId.trim() : '';
+
+  if (!normalizedTutorId) {
+    throw new MaterialDomainError('FORBIDDEN');
+  }
+  if (!normalizedPlanId) {
+    throw new MaterialDomainError('VALIDATION_ERROR', {
+      lessonPlanId: 'INVALID_LESSON_PLAN_ID',
+    });
+  }
+
+  const plan = await repo.findLessonPlanById(normalizedPlanId);
+  if (!plan) {
+    throw new MaterialDomainError('NOT_FOUND', {
+      lessonPlanId: 'LESSON_PLAN_NOT_FOUND',
+    });
+  }
+  if (plan.ownerTutorId !== normalizedTutorId) {
+    throw new MaterialDomainError('FORBIDDEN', {
+      lessonPlanId: 'CROSS_TUTOR_LESSON_PLAN_FORBIDDEN',
+    });
+  }
+
+  return {
+    id: plan.id,
+    ownerTutorId: plan.ownerTutorId,
+    title: plan.title,
+    subjectCode: plan.subjectCode,
+    gradeLevel: plan.gradeLevel,
+    durationMinutes: plan.durationMinutes,
+    attachedMaterialIds: plan.attachedMaterialIds ?? [],
+  };
+}
+
+export interface LearnerViewedVocabularyBridgeDTO {
+  normalizedTerms: string[];
+  viewActivityInstants: string[]; // ISO-8601
+}
+
+/**
+ * Server-only read-only analytics bridge for Module 06 (Reports & Analytics — 06-014).
+ * Collects unique lowercase flashcard terms viewed by `studentUserId` across
+ * currently shared FLASHCARD_SET materials and timestamps for learning streaks.
+ */
+export async function getLearnerViewedVocabularyBridge(
+  studentUserId: string,
+  rangeStart?: Date,
+  rangeEnd?: Date,
+): Promise<LearnerViewedVocabularyBridgeDTO> {
+  const normalizedUserId = typeof studentUserId === 'string' ? studentUserId.trim() : '';
+  if (!normalizedUserId) {
+    return { normalizedTerms: [], viewActivityInstants: [] };
+  }
+
+  const viewedAtFilter: { gte?: Date; lte?: Date } = {};
+  if (rangeStart) viewedAtFilter.gte = rangeStart;
+  if (rangeEnd) viewedAtFilter.lte = rangeEnd;
+
+  const viewLogs = await prisma.materialViewLog.findMany({
+    where: {
+      viewerUserId: normalizedUserId,
+      ...(Object.keys(viewedAtFilter).length > 0 ? { viewedAt: viewedAtFilter } : {}),
+      material: {
+        shares: {
+          some: {
+            revokedAt: null,
+            OR: [
+              {
+                targetType: 'STUDENT',
+                targetStudentProfile: {
+                  userId: normalizedUserId,
+                },
+              },
+              {
+                targetType: 'CLASS',
+                targetClass: {
+                  enrollments: {
+                    some: {
+                      status: 'ACTIVE',
+                      studentProfile: {
+                        userId: normalizedUserId,
+                      },
+                    },
+                  },
+                },
+              },
+            ],
+          },
+        },
+      },
+    },
+    select: {
+      viewedAt: true,
+      material: {
+        select: {
+          materialType: true,
+          flashcardSet: {
+            select: {
+              cards: {
+                select: {
+                  term: true,
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    orderBy: {
+      viewedAt: 'desc',
+    },
+  });
+
+  const terms = new Set<string>();
+  const instants: string[] = [];
+
+  for (const log of viewLogs) {
+    instants.push(log.viewedAt.toISOString());
+    if (log.material.materialType === 'FLASHCARD_SET' && log.material.flashcardSet) {
+      for (const card of log.material.flashcardSet.cards) {
+        const clean = card.term.trim().toLowerCase();
+        if (clean.length > 0) {
+          terms.add(clean);
+        }
+      }
+    }
+  }
+
+  return {
+    normalizedTerms: Array.from(terms),
+    viewActivityInstants: instants,
+  };
+}
+
+/**
+ * Server-only read-only bridge for Module 07 (Parents — 03-017, 07-016).
+ * Returns allowlisted StudentMaterialDetailDTO[] actively shared with `classId`
+ * or `studentProfileId` once caller has verified active Enrollment & ParentLink.
+ */
+export async function listSharedMaterialsForEnrollmentBridge(
+  enrollmentId: string,
+  studentProfileId: string,
+  classId: string,
+): Promise<StudentMaterialDetailDTO[]> {
+  if (!enrollmentId || !studentProfileId || !classId) {
+    return [];
+  }
+
+  const enrollment = await prisma.enrollment.findUnique({
+    where: { id: enrollmentId },
+    select: {
+      status: true,
+      classId: true,
+      studentProfileId: true,
+      class: { select: { status: true } },
+    },
+  });
+
+  if (
+    !enrollment ||
+    enrollment.status !== 'ACTIVE' ||
+    enrollment.class.status !== 'ACTIVE' ||
+    enrollment.classId !== classId ||
+    enrollment.studentProfileId !== studentProfileId
+  ) {
+    return [];
+  }
+
+  const shares = await prisma.materialShare.findMany({
+    where: {
+      revokedAt: null,
+      OR: [
+        { targetClassId: classId },
+        { targetStudentProfileId: studentProfileId },
+      ],
+    },
+    include: {
+      material: {
+        include: {
+          folder: { select: { id: true, name: true } },
+          attachment: true,
+          flashcardSet: {
+            include: {
+              cards: {
+                orderBy: { orderIndex: 'asc' },
+              },
+            },
+          },
+        },
+      },
+    },
+    orderBy: { sharedAt: 'desc' },
+  });
+
+  const seen = new Set<string>();
+  const result: StudentMaterialDetailDTO[] = [];
+  for (const share of shares) {
+    if (!share.material || seen.has(share.material.id)) continue;
+    seen.add(share.material.id);
+    result.push(toStudentMaterialDetailDTO(share.material));
   }
 
   return result;

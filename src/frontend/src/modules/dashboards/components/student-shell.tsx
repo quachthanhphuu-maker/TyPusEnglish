@@ -11,7 +11,6 @@ import {
   ClipboardCheck,
   Globe,
   GraduationCap,
-  LayoutDashboard,
   LogOut,
   Menu,
   PanelLeft,
@@ -41,7 +40,7 @@ interface StudentShellProps {
 }
 
 interface NavItem {
-  key: 'overview' | 'classes' | 'materials' | 'schedule' | 'assignments';
+  key: 'classes' | 'schedule' | 'assignments';
   label: string;
   href: string;
   icon: React.ComponentType<{ className?: string }>;
@@ -69,39 +68,28 @@ export function StudentShell({
 
   const navItems: NavItem[] = [
     {
-      key: 'overview',
-      label: t('nav.overview'),
-      href: basePath,
-      icon: LayoutDashboard,
-      isActive: (path) => path === basePath,
-    },
-    {
       key: 'classes',
       label: t('nav.classes'),
       href: `${basePath}/classes`,
       icon: BookOpen,
-      isActive: (path) => path === `${basePath}/classes` || path.startsWith(`${basePath}/classes/`),
-    },
-    {
-      key: 'materials',
-      label: t('nav.materials'),
-      href: `${basePath}/materials`,
-      icon: GraduationCap,
-      isActive: (path) => path === `${basePath}/materials` || path.startsWith(`${basePath}/materials/`),
+      isActive: (path) =>
+        path === `${basePath}/classes` || path.startsWith(`${basePath}/classes/`),
     },
     {
       key: 'schedule',
       label: t('nav.schedule'),
       href: `${basePath}/schedule`,
       icon: CalendarDays,
-      isActive: (path) => path === `${basePath}/schedule`,
+      isActive: (path) =>
+        path === `${basePath}/schedule` || path.startsWith(`${basePath}/schedule/`),
     },
     {
       key: 'assignments',
       label: t('nav.assignments'),
       href: `${basePath}/assignments`,
       icon: ClipboardCheck,
-      isActive: (path) => path === `${basePath}/assignments`,
+      isActive: (path) =>
+        path === `${basePath}/assignments` || path.startsWith(`${basePath}/assignments/`),
     },
   ];
 

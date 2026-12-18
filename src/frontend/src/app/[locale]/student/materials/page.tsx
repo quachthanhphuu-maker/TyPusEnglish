@@ -1,5 +1,7 @@
 import { materialService, studentService } from '@/services/api-client';
 import type { MaterialSummaryDTO } from '@/modules/materials/contracts/material-contract';
+
+export const dynamic = 'force-dynamic';
 import type { ClassSummaryDTO } from '@/types';
 import { StudentMaterialsClient } from './student-materials-client';
 

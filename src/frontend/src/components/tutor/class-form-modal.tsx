@@ -5,18 +5,15 @@ import { useTranslations } from 'next-intl';
 import { X } from 'lucide-react';
 import {
   CLASS_TYPES,
-  PROFICIENCY_LEVELS,
   SUBJECT_CODES,
   type ClassActionResult,
   type ClassType,
   type CreateClassInput,
-  type ProficiencyLevel,
   type SubjectCode,
   type TutorClassDetailDTO,
   type TutorClassSummaryDTO,
   type UpdateClassInput,
 } from '@/modules/classes/contracts/class-contract';
-import { COMMON_TIMEZONES } from '@/modules/dashboards/lib/classes-ui-helpers';
 
 interface ClassFormModalProps {
   mode: 'create' | 'edit';
@@ -43,7 +40,6 @@ export function ClassFormModal({
   const tForm = useTranslations('classes.tutorList.form');
 
   const [name, setName] = React.useState(initialClass?.name ?? '');
-  const [nameEn, setNameEn] = React.useState(initialClass?.nameEn ?? '');
   const [subjectCode, setSubjectCode] = React.useState<SubjectCode>(
     initialClass?.subjectCode ?? 'ENGLISH',
   );
@@ -60,18 +56,6 @@ export function ClassFormModal({
       : initialClass?.maxStudents && initialClass.maxStudents > 1
         ? initialClass.maxStudents
         : 8,
-  );
-  const [proficiencyLevel, setProficiencyLevel] = React.useState<ProficiencyLevel>(
-    initialClass?.proficiencyLevel ?? 'UNSPECIFIED',
-  );
-  const [proficiencyTag, setProficiencyTag] = React.useState(
-    initialClass?.proficiencyTag ?? '',
-  );
-  const [timezone, setTimezone] = React.useState(
-    initialClass?.timezone ?? 'Asia/Ho_Chi_Minh',
-  );
-  const [description, setDescription] = React.useState(
-    initialClass?.description ?? '',
   );
 
   const [busy, setBusy] = React.useState(false);
@@ -96,16 +80,11 @@ export function ClassFormModal({
 
     const payload: CreateClassInput = {
       name: name.trim(),
-      nameEn: nameEn.trim() || null,
       subjectCode,
       customSubjectLabel: subjectCode === 'OTHER' ? customSubjectLabel.trim() || null : null,
       gradeLevel: gradeLevel.trim(),
-      proficiencyLevel,
-      proficiencyTag: proficiencyTag.trim() || null,
       classType,
       maxStudents: classType === 'ONE_TO_ONE' ? 1 : Number(maxStudents) || 8,
-      timezone,
-      description: description.trim() || null,
     };
 
     try {
@@ -166,38 +145,22 @@ export function ClassFormModal({
             </div>
           )}
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label className="block text-xs font-semibold text-slate-300">
-                {tForm('nameLabel')} *
-              </label>
-              <input
-                type="text"
-                required
-                maxLength={120}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder={tForm('namePlaceholder')}
-                className="mt-1.5 h-10 w-full rounded-xl border border-[#1E293B] bg-[#0B131E] px-3 text-xs text-white placeholder:text-slate-500 outline-none focus:border-[#0EA5E9]"
-              />
-              {fieldErrors.name && (
-                <p className="mt-1 text-[11px] text-rose-300">{fieldErrors.name}</p>
-              )}
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-300">
-                {tForm('nameEnLabel')}
-              </label>
-              <input
-                type="text"
-                maxLength={120}
-                value={nameEn}
-                onChange={(e) => setNameEn(e.target.value)}
-                placeholder={tForm('nameEnPlaceholder')}
-                className="mt-1.5 h-10 w-full rounded-xl border border-[#1E293B] bg-[#0B131E] px-3 text-xs text-white placeholder:text-slate-500 outline-none focus:border-[#0EA5E9]"
-              />
-            </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-300">
+              {tForm('nameLabel')} *
+            </label>
+            <input
+              type="text"
+              required
+              maxLength={120}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder={tForm('namePlaceholder')}
+              className="mt-1.5 h-10 w-full rounded-xl border border-[#1E293B] bg-[#0B131E] px-3 text-xs text-white placeholder:text-slate-500 outline-none focus:border-[#0EA5E9]"
+            />
+            {fieldErrors.name && (
+              <p className="mt-1 text-[11px] text-rose-300">{fieldErrors.name}</p>
+            )}
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
@@ -299,70 +262,6 @@ export function ClassFormModal({
                 <p className="mt-1 text-[11px] text-rose-300">{fieldErrors.maxStudents}</p>
               )}
             </div>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label className="block text-xs font-semibold text-slate-300">
-                {tForm('proficiencyLevelLabel')}
-              </label>
-              <select
-                value={proficiencyLevel}
-                onChange={(e) => setProficiencyLevel(e.target.value as ProficiencyLevel)}
-                className="mt-1.5 h-10 w-full rounded-xl border border-[#1E293B] bg-[#0B131E] px-3 text-xs text-white outline-none focus:border-[#0EA5E9]"
-              >
-                {PROFICIENCY_LEVELS.map((lvl) => (
-                  <option key={lvl} value={lvl}>
-                    {tClasses(`proficiencyLevels.${lvl}`)}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-300">
-                {tForm('proficiencyTagLabel')}
-              </label>
-              <input
-                type="text"
-                maxLength={40}
-                value={proficiencyTag}
-                onChange={(e) => setProficiencyTag(e.target.value)}
-                placeholder={tForm('proficiencyTagPlaceholder')}
-                className="mt-1.5 h-10 w-full rounded-xl border border-[#1E293B] bg-[#0B131E] px-3 text-xs text-white placeholder:text-slate-500 outline-none focus:border-[#0EA5E9]"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-300">
-              {tForm('timezoneLabel')}
-            </label>
-            <select
-              value={timezone}
-              onChange={(e) => setTimezone(e.target.value)}
-              className="mt-1.5 h-10 w-full rounded-xl border border-[#1E293B] bg-[#0B131E] px-3 text-xs text-white outline-none focus:border-[#0EA5E9]"
-            >
-              {COMMON_TIMEZONES.map((tz) => (
-                <option key={tz} value={tz}>
-                  {tz}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-300">
-              {tForm('descriptionLabel')}
-            </label>
-            <textarea
-              rows={3}
-              maxLength={1000}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder={tForm('descriptionPlaceholder')}
-              className="mt-1.5 w-full rounded-xl border border-[#1E293B] bg-[#0B131E] p-3 text-xs text-white placeholder:text-slate-500 outline-none focus:border-[#0EA5E9]"
-            />
           </div>
 
           <div className="flex items-center justify-end gap-3 border-t border-[#1E293B] pt-4">

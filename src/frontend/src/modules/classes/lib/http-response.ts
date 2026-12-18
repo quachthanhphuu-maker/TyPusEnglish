@@ -4,7 +4,7 @@ import { NextResponse } from 'next/server';
 import {
   createAuthRequestContext,
   runWithAuthRequestContext,
-} from '@/modules/accounts/lib/request-context';
+} from '@/lib/request-context';
 import { ClassDomainError, toSafeClassDomainError } from './errors';
 import { assertSameOriginMutation } from './origin-guard';
 

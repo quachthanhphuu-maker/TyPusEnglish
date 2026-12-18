@@ -33,7 +33,7 @@ Dependency đề xuất: 02,03. Trạng thái: VERIFIED (04-029 BLOCKED on Modul
 - [x] 04-026 — Trả bài yêu cầu sửa — DONE
 - [x] 04-027 — Công bố điểm và đáp án — DONE
 - [x] 04-028 — Học sinh xem điểm/lời giải — DONE
-- [ ] 04-029 — Phụ huynh xem kết quả công bố — BLOCKED (waiting on Module 07 `ParentLink` & guardian consent contract; parent actors strictly receive `FORBIDDEN`)
+- [x] 04-029 — Phụ huynh xem kết quả công bố — DONE (unlocked via Module 07 `ParentLink` & verified in `parents-ui.test.tsx` + `parent-management-and-links.test.ts`)
 - [x] 04-030 — Thống kê trạng thái bài — DONE
 - [x] 04-031 — Làm bài trực tuyến — DONE
 - [x] 04-032 — Gia sư nhập kết quả thay học sinh chưa có tài khoản — DONE

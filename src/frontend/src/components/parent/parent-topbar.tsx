@@ -81,15 +81,15 @@ export function ParentTopbar({
           <span className="uppercase">{locale}</span>
         </button>
 
-        {/* Notifications Icon Button */}
-        <button
-          type="button"
+        {/* Notifications Icon Link */}
+        <Link
+          href={isPreview || pathname?.includes('/preview/') ? `/${locale}/preview/parent#notifications` : `/${locale}/parent/notifications`}
           aria-label={isEn ? 'Notifications' : 'Thông báo'}
           className="relative flex h-9 w-9 items-center justify-center rounded-xl border border-[#1E293B] bg-[#131E2B] text-slate-300 hover:text-white hover:border-[#334155] transition-colors"
         >
           <Bell className="h-4 w-4 text-slate-400" />
           <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-sky-400 animate-pulse" />
-        </button>
+        </Link>
 
         {/* Profile Avatar / User Dropdown */}
         <div className="relative">

@@ -54,7 +54,9 @@ describe('InviteClient states for direct links and class join codes', () => {
     expect(html).toContain(
       'href="/en/login?callbackUrl=%2Fen%2Finvite%3Ftoken%3Dtok_abc123"',
     );
-    expect(html).toContain('href="/en/register"');
+    expect(html).toContain(
+      'href="/en/register?callbackUrl=%2Fen%2Finvite%3Ftoken%3Dtok_abc123"',
+    );
   });
 
   it('prompts email verification when viewerState is EMAIL_UNVERIFIED', () => {

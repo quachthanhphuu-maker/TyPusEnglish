@@ -8,11 +8,13 @@ import { cn } from '@/lib/utils';
 import {
   LayoutDashboard,
   Users,
-  Calendar,
   CalendarCheck,
+  ClipboardCheck,
   Award,
   FileSpreadsheet,
   BookOpen,
+  MessageSquare,
+  Wallet,
   Settings,
   HelpCircle,
   ChevronsUpDown,
@@ -56,6 +58,7 @@ export function ParentSidebar({
 
   const isEn = locale === 'en';
   const basePath = basePathProp ?? `/${locale}/parent`;
+  const isPreview = basePath.includes('/preview/');
 
   const menuSections: MenuSection[] = [
     {
@@ -72,23 +75,33 @@ export function ParentSidebar({
     {
       title: isEn ? 'CHILDREN' : 'CON EM',
       items: [
+        ...(isPreview
+          ? [
+              {
+                label: isEn ? 'Children Profiles' : 'Hồ sơ con',
+                href: `${basePath}#parent-child-overview`,
+                icon: Users,
+                active: false,
+              },
+            ]
+          : []),
         {
-          label: isEn ? 'Children Profiles' : 'Hồ sơ con',
-          href: `${basePath}#parent-child-overview`,
-          icon: Users,
-          active: false,
-        },
-        {
-          label: isEn ? 'Schedule' : 'Lịch học',
-          href: `${basePath}#schedule`,
-          icon: Calendar,
-          active: false,
-        },
-        {
-          label: isEn ? 'Attendance' : 'Điểm danh',
-          href: `${basePath}#attendance`,
+          label: isEn ? 'Schedule & Attendance' : 'Lịch học & Điểm danh',
+          href: isPreview ? `${basePath}#attendance` : `${basePath}/attendance`,
           icon: CalendarCheck,
-          active: false,
+          active:
+            !isPreview &&
+            (pathname === `${basePath}/attendance` ||
+              (pathname?.startsWith(`${basePath}/attendance/`) ?? false)),
+        },
+        {
+          label: isEn ? 'Homework & Grades' : 'Bài tập & Điểm số',
+          href: isPreview ? `${basePath}#schedule` : `${basePath}/assignments`,
+          icon: ClipboardCheck,
+          active:
+            !isPreview &&
+            (pathname === `${basePath}/assignments` ||
+              (pathname?.startsWith(`${basePath}/assignments/`) ?? false)),
         },
       ],
     },
@@ -97,21 +110,48 @@ export function ParentSidebar({
       items: [
         {
           label: isEn ? 'Learning Materials' : 'Tài liệu học tập',
-          href: `/${locale}/parent/materials`,
+          href: isPreview ? `${basePath}#materials` : `${basePath}/materials`,
           icon: BookOpen,
-          active: pathname === `/${locale}/parent/materials` || (pathname?.startsWith(`/${locale}/parent/materials/`) ?? false),
+          active:
+            !isPreview &&
+            (pathname === `${basePath}/materials` ||
+              (pathname?.startsWith(`${basePath}/materials/`) ?? false)),
         },
         {
-          label: isEn ? 'Progress & Skills' : 'Tiến độ học tập',
-          href: `${basePath}#progress`,
+          label: isEn ? 'Progress & Goals' : 'Tiến độ & Mục tiêu',
+          href: isPreview ? `${basePath}#progress` : `${basePath}/progress`,
           icon: Award,
-          active: false,
+          active:
+            !isPreview &&
+            (pathname === `${basePath}/progress` ||
+              (pathname?.startsWith(`${basePath}/progress/`) ?? false)),
         },
         {
-          label: isEn ? 'Tutor Feedback' : 'Nhận xét gia sư',
-          href: `${basePath}#feedback`,
+          label: isEn ? 'Periodic Reports' : 'Báo cáo định kỳ',
+          href: isPreview ? `${basePath}#feedback` : `${basePath}/reports`,
           icon: FileSpreadsheet,
-          active: false,
+          active:
+            !isPreview &&
+            (pathname === `${basePath}/reports` ||
+              (pathname?.startsWith(`${basePath}/reports/`) ?? false)),
+        },
+        {
+          label: isEn ? 'Tuition & Receipts' : 'Học phí & Biên lai',
+          href: isPreview ? `${basePath}#tuition` : `${basePath}/tuition`,
+          icon: Wallet,
+          active:
+            !isPreview &&
+            (pathname === `${basePath}/tuition` ||
+              (pathname?.startsWith(`${basePath}/tuition/`) ?? false)),
+        },
+        {
+          label: isEn ? 'Messages' : 'Tin nhắn',
+          href: isPreview ? `${basePath}#messages` : `${basePath}/messages`,
+          icon: MessageSquare,
+          active:
+            !isPreview &&
+            (pathname === `${basePath}/messages` ||
+              (pathname?.startsWith(`${basePath}/messages/`) ?? false)),
         },
       ],
     },
@@ -125,7 +165,7 @@ export function ParentSidebar({
     },
     {
       label: isEn ? 'Help & Guide' : 'Hướng dẫn',
-      href: `${basePath}#help`,
+      href: isPreview ? `${basePath}#help` : `/${locale}/help`,
       icon: HelpCircle,
     },
   ];

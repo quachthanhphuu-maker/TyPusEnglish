@@ -3,6 +3,7 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
+import { isSelfStudyEnabled } from '@/lib/feature-flags';
 import { Logo } from '@/components/brand/logo';
 import { ShieldCheck, Heart, Sparkles } from 'lucide-react';
 
@@ -55,7 +56,8 @@ export function HomeFooter() {
             </ul>
           </div>
 
-          {/* Col 3: Open English Learning Hub */}
+          {/* Col 3: Open English Learning Hub (feature-flagged) */}
+          {isSelfStudyEnabled() && (
           <div className="space-y-4">
             <h4 className="text-sm font-bold uppercase tracking-wider text-white font-heading">
               {t('englishCol.title')}
@@ -83,6 +85,7 @@ export function HomeFooter() {
               </li>
             </ul>
           </div>
+          )}
 
           {/* Col 4: Trust, Privacy & Standards */}
           <div className="space-y-4">

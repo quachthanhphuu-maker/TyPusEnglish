@@ -58,6 +58,58 @@ model User {
   grantedExtensions       AssignmentExtension[]     @relation("TutorGrantedExtensions")
   enteredSubmissions      Submission[]              @relation("ActorEnteredSubmissions")
   gradedSubmissions       Submission[]              @relation("TutorGradedSubmissions")
+  tutorHolidays           TutorHoliday[]            @relation("TutorOwnedHolidays")
+  ownedLessonSeries       LessonSeries[]            @relation("TutorOwnedLessonSeries")
+  ownedLessons            Lesson[]                  @relation("TutorOwnedLessons")
+  privateLessonNotes      PrivateLessonNote[]       @relation("TutorPrivateLessonNotes")
+  recordedAttendances     Attendance[]              @relation("TutorRecordedAttendances")
+  attendanceHistoryEdits  AttendanceHistory[]       @relation("ActorAttendanceHistoryEdits")
+  rescheduleRequests      LessonRescheduleRequest[] @relation("ActorLessonRescheduleRequests")
+  resolvedReschedules     LessonRescheduleRequest[] @relation("TutorResolvedReschedules")
+  ownedLearningGoals      LearningGoal[]            @relation("GoalOwnerUser")
+  createdLearningGoals    LearningGoal[]            @relation("GoalCreatorUser")
+  studyActivityDays       StudyActivityDay[]        @relation("LearnerStudyActivityDays")
+  ownedReports            Report[]                  @relation("TutorOwnedReports")
+  publishedReportVersions ReportVersion[]           @relation("TutorPublishedReportVersions")
+  receivedReports         ReportRecipient[]         @relation("UserReportRecipients")
+  tutorParentInvites      ParentInvitation[]        @relation("TutorIssuedParentInvites")
+  redeemedParentInvites   ParentInvitation[]        @relation("ParentRedeemedParentInvites")
+  createdParentInvites    ParentInvitation[]        @relation("UserCreatedParentInvites")
+  parentLinks             ParentLink[]              @relation("ParentUserLinks")
+  tutorParentLinks        ParentLink[]              @relation("TutorParentLinks")
+  revokedParentLinks      ParentLink[]              @relation("TutorRevokedParentLinks")
+  parentLinkRequests      ParentLinkRequest[]       @relation("ParentSubmittedLinkRequests")
+  tutorParentLinkRequests ParentLinkRequest[]       @relation("TutorOwnedLinkRequests")
+  resolvedParentLinkReqs  ParentLinkRequest[]       @relation("TutorResolvedLinkRequests")
+  parentLeaveRequests     ParentLeaveRequest[]      @relation("ParentSubmittedLeaveRequests")
+  tutorParentLeaveReqs    ParentLeaveRequest[]      @relation("TutorOwnedLeaveRequests")
+  resolvedParentLeaveReqs ParentLeaveRequest[]      @relation("TutorResolvedLeaveRequests")
+  authoredParentNotes     ParentPedagogicalNote[]   @relation("AuthoredParentNotes")
+  tutorParentNotes        ParentPedagogicalNote[]   @relation("TutorOwnedParentNotes")
+  tuitionUploadStagings   TuitionUploadStaging[]    @relation("UserTuitionUploadStagings")
+  ownedFeePlans           FeePlan[]                 @relation("TutorOwnedFeePlans")
+  feePlanHistoryEdits     FeePlanHistory[]          @relation("ActorFeePlanHistoryEdits")
+  tutorBankAccounts       TutorBankAccount[]        @relation("TutorOwnedBankAccounts")
+  ownedTuitionCharges     TuitionCharge[]           @relation("TutorOwnedTuitionCharges")
+  chargeAdjustments       TuitionChargeAdjustment[] @relation("ActorChargeAdjustments")
+  ownedTuitionPayments    TuitionPayment[]          @relation("TutorOwnedTuitionPayments")
+  enteredTuitionPayments  TuitionPayment[]          @relation("ActorEnteredTuitionPayments")
+  confirmedTuitionPays    TuitionPayment[]          @relation("TutorConfirmedTuitionPayments")
+  ownedTuitionInquiries   TuitionInquiry[]          @relation("TutorOwnedTuitionInquiries")
+  parentTuitionInquiries  TuitionInquiry[]          @relation("ParentSubmittedTuitionInquiries")
+  resolvedTuitionInqs     TuitionInquiry[]          @relation("TutorResolvedTuitionInquiries")
+  chatUploadStagings      ChatUploadStaging[]       @relation("UserChatUploadStagings")
+  ownedChatThreads        ChatThread[]              @relation("TutorOwnedChatThreads")
+  chatParticipations      ChatParticipant[]         @relation("UserChatParticipations")
+  sentChatMessages        ChatMessage[]             @relation("UserSentChatMessages")
+  ownedAnnouncements      Announcement[]            @relation("TutorOwnedAnnouncements")
+  announcementReceipts    AnnouncementRecipient[]   @relation("UserAnnouncementReceipts")
+  notifications           Notification[]            @relation("UserNotifications")
+  notificationPreference  NotificationPreference?
+  entitlement             Entitlement?
+  aiDraftRecords          AiDraftRecord[]           @relation("TutorOwnedAiDrafts")
+  ownedClassAiPolicies    ClassAiPolicy[]           @relation("TutorOwnedClassAiPolicies")
+  studentAiTurns          StudentAiTutorTurn[]      @relation("StudentAiTurns")
 
   @@map("users")
 }
@@ -245,6 +297,8 @@ model Class {
   maxStudents        Int              @map("max_students")
   timezone           String           @default("Asia/Ho_Chi_Minh")
   description        String?          @db.Text
+  zaloPhone          String?          @map("zalo_phone")
+  zaloGroupUrl       String?          @map("zalo_group_url")
   status             ClassStatus      @default(ACTIVE)
   archivedAt         DateTime?        @map("archived_at")
   createdAt          DateTime         @default(now()) @map("created_at")
@@ -257,6 +311,23 @@ model Class {
   materialShares MaterialShare[]
   lessonPlans    LessonPlan[]
   assignments    Assignment[]
+  lessonSeries   LessonSeries[]
+  lessons        Lesson[]
+  rescheduleRequests LessonRescheduleRequest[]
+  reports            Report[]
+  parentInvitations  ParentInvitation[]
+  parentLinks        ParentLink[]
+  parentLinkRequests ParentLinkRequest[]
+  parentLeaveReqs    ParentLeaveRequest[]
+  parentNotes        ParentPedagogicalNote[]
+  feePlans           FeePlan[]
+  tuitionCharges     TuitionCharge[]
+  tuitionInquiries   TuitionInquiry[]
+  chatThreads        ChatThread[]
+  announcements      Announcement[]
+  notifications      Notification[]
+  aiPolicy           ClassAiPolicy?
+  studentAiTurns     StudentAiTutorTurn[]
 
   @@unique([id, ownerTutorId])
   @@index([ownerTutorId, status, createdAt(sort: Desc)])
@@ -293,6 +364,18 @@ model StudentProfile {
   assignmentTargets    AssignmentTarget[]
   assignmentExtensions AssignmentExtension[]
   submissions          Submission[]
+  attendances          Attendance[]
+  parentLessonFeedbacks ParentLessonFeedback[]
+  rescheduleRequests   LessonRescheduleRequest[]
+  goalTargets          LearningGoal[]
+  reports              Report[]
+  parentInvitations    ParentInvitation[]
+  parentLinks          ParentLink[]
+  parentLinkRequests   ParentLinkRequest[]
+  feePlans             FeePlan[]
+  tuitionCharges       TuitionCharge[]
+  tuitionInquiries     TuitionInquiry[]
+  notifications        Notification[]
 
   @@unique([id, ownerTutorId])
   @@unique([ownerTutorId, userId])
@@ -321,6 +404,20 @@ model Enrollment {
   studentProfile StudentProfile @relation(fields: [studentProfileId, ownerTutorId], references: [id, ownerTutorId], onDelete: Restrict)
   removedBy      User?          @relation("TutorRemovedEnrollments", fields: [removedById], references: [id], onDelete: SetNull)
   submissions    Submission[]
+  attendances    Attendance[]
+  attendanceHistories AttendanceHistory[]
+  parentLessonFeedbacks ParentLessonFeedback[]
+  reports               Report[]
+  parentInvitations     ParentInvitation[]
+  parentLinks           ParentLink[]
+  parentLinkRequests    ParentLinkRequest[]
+  parentLeaveRequests   ParentLeaveRequest[]
+  parentNotes           ParentPedagogicalNote[]
+  feePlans              FeePlan[]
+  tuitionCharges        TuitionCharge[]
+  tuitionPayments       TuitionPayment[]
+  tuitionInquiries      TuitionInquiry[]
+  chatThreads           ChatThread[]
 
   @@unique([classId, studentProfileId])
   @@unique([id, ownerTutorId])
@@ -585,6 +682,8 @@ model Attachment {
   materialId          String?              @unique @map("material_id")
   assignmentVersionId String?              @map("assignment_version_id")
   submissionId        String?              @map("submission_id")
+  tuitionPaymentId    String?              @unique @map("tuition_payment_id")
+  chatMessageId       String?              @unique @map("chat_message_id")
   objectKey           String               @unique @map("object_key")
   fileName            String               @map("file_name")
   detectedMimeType    String               @map("detected_mime_type")
@@ -597,6 +696,8 @@ model Attachment {
   material          Material?          @relation(fields: [materialId], references: [id], onDelete: Cascade)
   assignmentVersion AssignmentVersion? @relation(fields: [assignmentVersionId], references: [id], onDelete: Cascade)
   submission        Submission?        @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  tuitionPayment    TuitionPayment?    @relation(fields: [tuitionPaymentId], references: [id], onDelete: Cascade)
+  chatMessage       ChatMessage?       @relation(fields: [chatMessageId], references: [id], onDelete: Cascade)
 
   @@index([uploadedById, createdAt(sort: Desc)])
   @@index([assignmentVersionId])
@@ -905,4 +1006,1304 @@ model SubmissionAnswer {
   @@unique([submissionId, questionId])
   @@index([submissionId])
   @@map("submission_answers")
+}
+
+// ============================================================================
+// MODULE 05: SCHEDULING, ATTENDANCE & SESSION FEEDBACK + OUTBOX
+// ============================================================================
+
+enum LessonOccurrenceType {
+  SINGLE
+  RECURRING
+  MAKEUP
+}
+
+enum LessonDeliveryMode {
+  OFFLINE
+  ONLINE
+}
+
+enum LessonStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+  POSTPONED
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+  EXCUSED
+}
+
+enum RescheduleRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum OutboxEventStatus {
+  PENDING
+  PROCESSED
+  FAILED
+}
+
+model OutboxEvent {
+  id            String            @id @default(cuid())
+  topic         String
+  aggregateType String            @map("aggregate_type")
+  aggregateId   String            @map("aggregate_id")
+  payload       Json
+  status        OutboxEventStatus @default(PENDING)
+  attempts      Int               @default(0)
+  lastError     String?           @map("last_error") @db.Text
+  processedAt   DateTime?         @map("processed_at")
+  createdAt     DateTime          @default(now()) @map("created_at")
+
+  @@index([status, createdAt])
+  @@index([aggregateType, aggregateId])
+  @@map("outbox_events")
+}
+
+model TutorHoliday {
+  id                String   @id @default(cuid())
+  ownerTutorId      String   @map("owner_tutor_id")
+  title             String
+  startDate         String   @map("start_date")
+  endDate           String   @map("end_date")
+  isRecurringYearly Boolean  @default(false) @map("is_recurring_yearly")
+  notes             String?  @db.Text
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  ownerTutor User @relation("TutorOwnedHolidays", fields: [ownerTutorId], references: [id], onDelete: Cascade)
+
+  @@index([ownerTutorId, startDate, endDate])
+  @@map("tutor_holidays")
+}
+
+model LessonSeries {
+  id                  String             @id @default(cuid())
+  ownerTutorId        String             @map("owner_tutor_id")
+  classId             String             @map("class_id")
+  title               String
+  daysOfWeek          Int[]              @map("days_of_week")
+  startTimeLocal      String             @map("start_time_local")
+  durationMinutes     Int                @map("duration_minutes")
+  timezone            String             @default("Asia/Ho_Chi_Minh")
+  seriesStartDate     String             @map("series_start_date")
+  seriesEndDate       String             @map("series_end_date")
+  deliveryMode        LessonDeliveryMode @map("delivery_mode")
+  locationText        String?            @map("location_text")
+  meetingUrl          String?            @map("meeting_url")
+  objectives          String[]           @default([])
+  isActive            Boolean            @default(true) @map("is_active")
+  generatedCount      Int                @default(0) @map("generated_count")
+  skippedHolidayCount Int                @default(0) @map("skipped_holiday_count")
+  createdAt           DateTime           @default(now()) @map("created_at")
+  updatedAt           DateTime           @updatedAt @map("updated_at")
+
+  ownerTutor User     @relation("TutorOwnedLessonSeries", fields: [ownerTutorId], references: [id], onDelete: Cascade)
+  class      Class    @relation(fields: [classId, ownerTutorId], references: [id, ownerTutorId], onDelete: Cascade)
+  lessons    Lesson[]
+
+  @@index([ownerTutorId, classId, isActive])
+  @@map("lesson_series")
+}
+
+model Lesson {
+  id                  String               @id @default(cuid())
+  ownerTutorId        String               @map("owner_tutor_id")
+  classId             String               @map("class_id")
+  seriesId            String?              @map("series_id")
+  occurrenceType      LessonOccurrenceType @default(SINGLE) @map("occurrence_type")
+  makeupForLessonId   String?              @map("makeup_for_lesson_id")
+  title               String
+  scheduledStartAt    DateTime             @map("scheduled_start_at")
+  scheduledEndAt      DateTime             @map("scheduled_end_at")
+  actualStartedAt     DateTime?            @map("actual_started_at")
+  actualEndedAt       DateTime?            @map("actual_ended_at")
+  timezone            String               @default("Asia/Ho_Chi_Minh")
+  status              LessonStatus         @default(SCHEDULED)
+  statusReason        String?              @map("status_reason") @db.Text
+  deliveryMode        LessonDeliveryMode   @map("delivery_mode")
+  locationText        String?              @map("location_text")
+  meetingUrl          String?              @map("meeting_url")
+  objectives          String[]             @default([])
+  plannedContent      String?              @map("planned_content") @db.Text
+  taughtSummary       String?              @map("taught_summary") @db.Text
+  topicsToReview      String[]             @default([]) @map("topics_to_review")
+  lessonPlanId        String?              @map("lesson_plan_id")
+  attachedMaterialIds String[]             @default([]) @map("attached_material_ids")
+  linkedAssignmentIds String[]             @default([]) @map("linked_assignment_ids")
+  createdAt           DateTime             @default(now()) @map("created_at")
+  updatedAt           DateTime             @updatedAt @map("updated_at")
+
+  ownerTutor         User                      @relation("TutorOwnedLessons", fields: [ownerTutorId], references: [id], onDelete: Cascade)
+  class              Class                     @relation(fields: [classId, ownerTutorId], references: [id, ownerTutorId], onDelete: Cascade)
+  series             LessonSeries?             @relation(fields: [seriesId], references: [id], onDelete: SetNull)
+  makeupForLesson    Lesson?                   @relation("LessonMakeupLink", fields: [makeupForLessonId], references: [id], onDelete: SetNull)
+  makeupLessons      Lesson[]                  @relation("LessonMakeupLink")
+  privateNote        PrivateLessonNote?
+  attendances        Attendance[]
+  attendanceHistory  AttendanceHistory[]
+  parentFeedbacks    ParentLessonFeedback[]
+  rescheduleRequests LessonRescheduleRequest[]
+  parentLeaveReqs    ParentLeaveRequest[]
+  parentNotes        ParentPedagogicalNote[]
+
+  @@index([ownerTutorId, scheduledStartAt, scheduledEndAt])
+  @@index([classId, scheduledStartAt])
+  @@index([seriesId])
+  @@map("lessons")
+}
+
+model PrivateLessonNote {
+  id           String   @id @default(cuid())
+  lessonId     String   @unique @map("lesson_id")
+  ownerTutorId String   @map("owner_tutor_id")
+  content      String?  @db.Text
+  followUp     String?  @map("follow_up") @db.Text
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  lesson     Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  ownerTutor User   @relation("TutorPrivateLessonNotes", fields: [ownerTutorId], references: [id], onDelete: Cascade)
+
+  @@index([ownerTutorId])
+  @@map("private_lesson_notes")
+}
+
+model Attendance {
+  id                   String           @id @default(cuid())
+  lessonId             String           @map("lesson_id")
+  enrollmentId         String           @map("enrollment_id")
+  studentProfileId     String           @map("student_profile_id")
+  status               AttendanceStatus
+  lateMinutes          Int?             @map("late_minutes")
+  reason               String?          @db.Text
+  absenceAlertQueuedAt DateTime?        @map("absence_alert_queued_at")
+  recordedByUserId     String           @map("recorded_by_user_id")
+  createdAt            DateTime         @default(now()) @map("created_at")
+  updatedAt            DateTime         @updatedAt @map("updated_at")
+
+  lesson         Lesson              @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  enrollment     Enrollment          @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  studentProfile StudentProfile      @relation(fields: [studentProfileId], references: [id], onDelete: Restrict)
+  recordedBy     User                @relation("TutorRecordedAttendances", fields: [recordedByUserId], references: [id], onDelete: Restrict)
+  histories      AttendanceHistory[]
+
+  @@unique([lessonId, enrollmentId])
+  @@index([enrollmentId, status])
+  @@index([studentProfileId, status])
+  @@map("attendances")
+}
+
+model AttendanceHistory {
+  id              String            @id @default(cuid())
+  attendanceId    String            @map("attendance_id")
+  lessonId        String            @map("lesson_id")
+  enrollmentId    String            @map("enrollment_id")
+  previousStatus  AttendanceStatus? @map("previous_status")
+  newStatus       AttendanceStatus  @map("new_status")
+  previousReason  String?           @map("previous_reason") @db.Text
+  newReason       String?           @map("new_reason") @db.Text
+  changedByUserId String            @map("changed_by_user_id")
+  changedAt       DateTime          @default(now()) @map("changed_at")
+
+  attendance Attendance @relation(fields: [attendanceId], references: [id], onDelete: Cascade)
+  lesson     Lesson     @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  enrollment Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  changedBy  User       @relation("ActorAttendanceHistoryEdits", fields: [changedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([attendanceId, changedAt(sort: Desc)])
+  @@index([lessonId, changedAt(sort: Desc)])
+  @@map("attendance_histories")
+}
+
+model ParentLessonFeedback {
+  id                       String    @id @default(cuid())
+  lessonId                 String    @map("lesson_id")
+  enrollmentId             String    @map("enrollment_id")
+  studentProfileId         String    @map("student_profile_id")
+  comprehensionRating      Int?      @map("comprehension_rating")
+  comprehensionNotes       String?   @map("comprehension_notes") @db.Text
+  participationRating      Int?      @map("participation_rating")
+  attitudeNotes            String?   @map("attitude_notes") @db.Text
+  individualTopicsToReview String[]  @default([]) @map("individual_topics_to_review")
+  parentSummaryNote        String?   @map("parent_summary_note") @db.Text
+  isPublished              Boolean   @default(false) @map("is_published")
+  publishedAt              DateTime? @map("published_at")
+  createdAt                DateTime  @default(now()) @map("created_at")
+  updatedAt                DateTime  @updatedAt @map("updated_at")
+
+  lesson         Lesson         @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  enrollment     Enrollment     @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  studentProfile StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Restrict)
+
+  @@unique([lessonId, enrollmentId])
+  @@index([enrollmentId, isPublished])
+  @@map("parent_lesson_feedbacks")
+}
+
+model LessonRescheduleRequest {
+  id                String                  @id @default(cuid())
+  lessonId          String                  @map("lesson_id")
+  classId           String                  @map("class_id")
+  ownerTutorId      String                  @map("owner_tutor_id")
+  requestedByUserId String                  @map("requested_by_user_id")
+  studentProfileId  String?                 @map("student_profile_id")
+  proposedStartAt   DateTime                @map("proposed_start_at")
+  proposedEndAt     DateTime                @map("proposed_end_at")
+  reason            String                  @db.Text
+  status            RescheduleRequestStatus @default(PENDING)
+  tutorResponseNote String?                 @map("tutor_response_note") @db.Text
+  resolvedById      String?                 @map("resolved_by_id")
+  resolvedAt        DateTime?               @map("resolved_at")
+  createdAt         DateTime                @default(now()) @map("created_at")
+  updatedAt         DateTime                @updatedAt @map("updated_at")
+
+  lesson         Lesson          @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  class          Class           @relation(fields: [classId], references: [id], onDelete: Cascade)
+  requestedBy    User            @relation("ActorLessonRescheduleRequests", fields: [requestedByUserId], references: [id], onDelete: Cascade)
+  studentProfile StudentProfile? @relation(fields: [studentProfileId], references: [id], onDelete: SetNull)
+  resolvedBy     User?           @relation("TutorResolvedReschedules", fields: [resolvedById], references: [id], onDelete: SetNull)
+
+  @@index([ownerTutorId, status, createdAt(sort: Desc)])
+  @@index([lessonId, status])
+  @@map("lesson_reschedule_requests")
+}
+
+// ============================================================================
+// MODULE 06: LEARNING ANALYTICS, GOALS, STREAKS & PERIODIC REPORTS
+// Strictly NO Tuition and NO PrivateLessonNote (`docs/ARCHITECTURE.md` line 32)
+// ============================================================================
+
+enum ReportPeriodType {
+  WEEKLY
+  MONTHLY
+  COURSE_SUMMARY
+}
+
+enum ReportStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum LearningGoalMetricType {
+  AVERAGE_SCORE
+  HOMEWORK_COMPLETION
+  ATTENDANCE_RATE
+  VOCABULARY_COUNT
+  LEARNING_STREAK
+}
+
+enum LearningGoalStatus {
+  ACTIVE
+  COMPLETED
+  MISSED
+  ARCHIVED
+}
+
+enum ReportRecipientRole {
+  STUDENT
+  PARENT
+}
+
+model LearningGoal {
+  id               String                 @id @default(cuid())
+  ownerUserId      String                 @map("owner_user_id")
+  studentProfileId String?                @map("student_profile_id")
+  createdByUserId  String                 @map("created_by_user_id")
+  createdByRole    String                 @map("created_by_role")
+  title            String
+  description      String?                @db.Text
+  metricType       LearningGoalMetricType @map("metric_type")
+  targetValue      Decimal                @map("target_value") @db.Decimal(8, 2)
+  targetDate       DateTime?              @map("target_date")
+  status           LearningGoalStatus     @default(ACTIVE)
+  createdAt        DateTime               @default(now()) @map("created_at")
+  updatedAt        DateTime               @updatedAt @map("updated_at")
+
+  ownerUser      User            @relation("GoalOwnerUser", fields: [ownerUserId], references: [id], onDelete: Cascade)
+  createdBy      User            @relation("GoalCreatorUser", fields: [createdByUserId], references: [id], onDelete: Cascade)
+  studentProfile StudentProfile? @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+
+  @@index([ownerUserId, status, createdAt(sort: Desc)])
+  @@index([studentProfileId, status])
+  @@map("learning_goals")
+}
+
+model StudyActivityDay {
+  id            String   @id @default(cuid())
+  userId        String   @map("user_id")
+  localDate     String   @map("local_date")
+  timezone      String   @default("Asia/Ho_Chi_Minh")
+  activityCount Int      @default(1) @map("activity_count")
+  sources       String[] @default([])
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  user User @relation("LearnerStudyActivityDays", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, localDate])
+  @@index([userId, localDate(sort: Desc)])
+  @@map("study_activity_days")
+}
+
+model Report {
+  id                   String           @id @default(cuid())
+  ownerTutorId         String           @map("owner_tutor_id")
+  classId              String           @map("class_id")
+  enrollmentId         String           @map("enrollment_id")
+  studentProfileId     String           @map("student_profile_id")
+  periodType           ReportPeriodType @map("period_type")
+  periodStart          DateTime         @map("period_start")
+  periodEnd            DateTime         @map("period_end")
+  status               ReportStatus     @default(DRAFT)
+  currentVersionNumber Int              @default(0) @map("current_version_number")
+  draftMetrics         Json             @map("draft_metrics")
+  strengths            String?          @db.Text
+  areasForImprovement  String?          @map("areas_for_improvement") @db.Text
+  tutorComments        String           @map("tutor_comments") @db.Text
+  recommendedNextGoals String[]         @default([]) @map("recommended_next_goals")
+  publishedAt          DateTime?        @map("published_at")
+  archivedAt           DateTime?        @map("archived_at")
+  createdAt            DateTime         @default(now()) @map("created_at")
+  updatedAt            DateTime         @updatedAt @map("updated_at")
+
+  ownerTutor     User            @relation("TutorOwnedReports", fields: [ownerTutorId], references: [id], onDelete: Cascade)
+  class          Class           @relation(fields: [classId, ownerTutorId], references: [id, ownerTutorId], onDelete: Cascade)
+  enrollment     Enrollment      @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  studentProfile StudentProfile  @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+  versions       ReportVersion[]
+
+  @@unique([enrollmentId, periodType, periodStart, periodEnd])
+  @@index([ownerTutorId, status, updatedAt(sort: Desc)])
+  @@index([classId, periodType])
+  @@index([studentProfileId])
+  @@map("reports")
+}
+
+model ReportVersion {
+  id                    String   @id @default(cuid())
+  reportId              String   @map("report_id")
+  versionNumber         Int      @map("version_number")
+  snapshotSchemaVersion Int      @default(1) @map("snapshot_schema_version")
+  snapshot              Json
+  publishedByUserId     String   @map("published_by_user_id")
+  publishedAt           DateTime @default(now()) @map("published_at")
+
+  report      Report            @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  publishedBy User              @relation("TutorPublishedReportVersions", fields: [publishedByUserId], references: [id], onDelete: Restrict)
+  recipients  ReportRecipient[]
+
+  @@unique([reportId, versionNumber])
+  @@map("report_versions")
+}
+
+model ReportRecipient {
+  id                    String              @id @default(cuid())
+  reportVersionId       String              @map("report_version_id")
+  recipientUserId       String              @map("recipient_user_id")
+  recipientRole         ReportRecipientRole @map("recipient_role")
+  deliveredAt           DateTime            @default(now()) @map("delivered_at")
+  firstOpenedAt         DateTime?           @map("first_opened_at")
+  acknowledgedAt        DateTime?           @map("acknowledged_at")
+  acknowledgmentComment String?             @map("acknowledgment_comment") @db.Text
+
+  reportVersion ReportVersion @relation(fields: [reportVersionId], references: [id], onDelete: Cascade)
+  recipientUser User          @relation("UserReportRecipients", fields: [recipientUserId], references: [id], onDelete: Cascade)
+
+  @@unique([reportVersionId, recipientUserId])
+  @@index([recipientUserId, deliveredAt(sort: Desc)])
+  @@map("report_recipients")
+}
+
+// ============================================================================
+// MODULE 07: PARENT MANAGEMENT, INVITATIONS, LINKS, LEAVE & NOTES
+// ============================================================================
+
+enum ParentLinkStatus {
+  ACTIVE
+  REVOKED
+}
+
+enum ParentInvitationMode {
+  DIRECT_INVITE
+  LINK_CODE
+}
+
+enum ParentLinkRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum ParentLeaveRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum ParentPedagogicalNoteCategory {
+  GOAL_DISCUSSION
+  TEACHING_FEEDBACK
+}
+
+model ParentInvitation {
+  id                String               @id @default(cuid())
+  ownerTutorId      String               @map("owner_tutor_id")
+  classId           String               @map("class_id")
+  enrollmentId      String               @map("enrollment_id")
+  studentProfileId  String               @map("student_profile_id")
+  mode              ParentInvitationMode
+  tokenHash         String               @unique @map("token_hash")
+  codeHint          String?              @map("code_hint")
+  recipientEmail    String?              @map("recipient_email")
+  relationshipLabel String?              @map("relationship_label")
+  expiresAt         DateTime             @map("expires_at")
+  revokedAt         DateTime?            @map("revoked_at")
+  redeemedAt        DateTime?            @map("redeemed_at")
+  redeemedByUserId  String?              @map("redeemed_by_user_id")
+  createdById       String               @map("created_by_id")
+  createdAt         DateTime             @default(now()) @map("created_at")
+
+  ownerTutor     User           @relation("TutorIssuedParentInvites", fields: [ownerTutorId], references: [id], onDelete: Cascade)
+  class          Class          @relation(fields: [classId, ownerTutorId], references: [id, ownerTutorId], onDelete: Cascade)
+  enrollment     Enrollment     @relation(fields: [enrollmentId, ownerTutorId], references: [id, ownerTutorId], onDelete: Cascade)
+  studentProfile StudentProfile @relation(fields: [studentProfileId, ownerTutorId], references: [id, ownerTutorId], onDelete: Cascade)
+  redeemedByUser User?          @relation("ParentRedeemedParentInvites", fields: [redeemedByUserId], references: [id], onDelete: SetNull)
+  createdBy      User           @relation("UserCreatedParentInvites", fields: [createdById], references: [id], onDelete: Restrict)
+  linkRequests   ParentLinkRequest[]
+
+  @@index([ownerTutorId, classId, createdAt(sort: Desc)])
+  @@index([enrollmentId, mode, revokedAt])
+  @@map("parent_invitations")
+}
+
+model ParentLink {
+  id                String           @id @default(cuid())
+  parentUserId      String           @map("parent_user_id")
+  ownerTutorId      String           @map("owner_tutor_id")
+  classId           String           @map("class_id")
+  enrollmentId      String           @map("enrollment_id")
+  studentProfileId  String           @map("student_profile_id")
+  relationshipLabel String?          @map("relationship_label")
+  status            ParentLinkStatus @default(ACTIVE)
+  linkedAt          DateTime         @default(now()) @map("linked_at")
+  revokedAt         DateTime?        @map("revoked_at")
+  revokedById       String?          @map("revoked_by_id")
+  createdAt         DateTime         @default(now()) @map("created_at")
+  updatedAt         DateTime         @updatedAt @map("updated_at")
+
+  parentUser     User           @relation("ParentUserLinks", fields: [parentUserId], references: [id], onDelete: Cascade)
+  ownerTutor     User           @relation("TutorParentLinks", fields: [ownerTutorId], references: [id], onDelete: Cascade)
+  class          Class          @relation(fields: [classId, ownerTutorId], references: [id, ownerTutorId], onDelete: Cascade)
+  enrollment     Enrollment     @relation(fields: [enrollmentId, ownerTutorId], references: [id, ownerTutorId], onDelete: Cascade)
+  studentProfile StudentProfile @relation(fields: [studentProfileId, ownerTutorId], references: [id, ownerTutorId], onDelete: Cascade)
+  revokedBy      User?          @relation("TutorRevokedParentLinks", fields: [revokedById], references: [id], onDelete: SetNull)
+  leaveRequests  ParentLeaveRequest[]
+  notes          ParentPedagogicalNote[]
+  tuitionInquiries TuitionInquiry[]
+  chatThreads    ChatThread[]
+
+  @@unique([parentUserId, enrollmentId])
+  @@index([parentUserId, status])
+  @@index([ownerTutorId, classId, status])
+  @@index([enrollmentId, status])
+  @@map("parent_links")
+}
+
+model ParentLinkRequest {
+  id                String                  @id @default(cuid())
+  invitationId      String                  @map("invitation_id")
+  ownerTutorId      String                  @map("owner_tutor_id")
+  classId           String                  @map("class_id")
+  enrollmentId      String                  @map("enrollment_id")
+  studentProfileId  String                  @map("student_profile_id")
+  parentUserId      String                  @map("parent_user_id")
+  relationshipLabel String?                 @map("relationship_label")
+  message           String?                 @db.Text
+  status            ParentLinkRequestStatus @default(PENDING)
+  responseNote      String?                 @map("response_note") @db.Text
+  resolvedById      String?                 @map("resolved_by_id")
+  resolvedAt        DateTime?               @map("resolved_at")
+  createdAt         DateTime                @default(now()) @map("created_at")
+  updatedAt         DateTime                @updatedAt @map("updated_at")
+
+  invitation     ParentInvitation @relation(fields: [invitationId], references: [id], onDelete: Cascade)
+  ownerTutor     User             @relation("TutorOwnedLinkRequests", fields: [ownerTutorId], references: [id], onDelete: Cascade)
+  class          Class            @relation(fields: [classId, ownerTutorId], references: [id, ownerTutorId], onDelete: Cascade)
+  enrollment     Enrollment       @relation(fields: [enrollmentId, ownerTutorId], references: [id, ownerTutorId], onDelete: Cascade)
+  studentProfile StudentProfile   @relation(fields: [studentProfileId, ownerTutorId], references: [id, ownerTutorId], onDelete: Cascade)
+  parentUser     User             @relation("ParentSubmittedLinkRequests", fields: [parentUserId], references: [id], onDelete: Cascade)
+  resolvedBy     User?            @relation("TutorResolvedLinkRequests", fields: [resolvedById], references: [id], onDelete: SetNull)
+
+  @@unique([invitationId, parentUserId])
+  @@index([ownerTutorId, status, createdAt(sort: Desc)])
+  @@index([parentUserId, status])
+  @@map("parent_link_requests")
+}
+
+model ParentLeaveRequest {
+  id                      String                   @id @default(cuid())
+  parentLinkId            String                   @map("parent_link_id")
+  parentUserId            String                   @map("parent_user_id")
+  ownerTutorId            String                   @map("owner_tutor_id")
+  classId                 String                   @map("class_id")
+  enrollmentId            String                   @map("enrollment_id")
+  lessonId                String                   @map("lesson_id")
+  reason                  String                   @db.Text
+  requestMakeup           Boolean                  @default(false) @map("request_makeup")
+  preferredMakeupTimeNote String?                  @map("preferred_makeup_time_note")
+  status                  ParentLeaveRequestStatus @default(PENDING)
+  tutorResponseNote       String?                  @map("tutor_response_note") @db.Text
+  resolvedById            String?                  @map("resolved_by_id")
+  resolvedAt              DateTime?                @map("resolved_at")
+  createdAt               DateTime                 @default(now()) @map("created_at")
+  updatedAt               DateTime                 @updatedAt @map("updated_at")
+
+  parentLink ParentLink @relation(fields: [parentLinkId], references: [id], onDelete: Cascade)
+  parentUser User       @relation("ParentSubmittedLeaveRequests", fields: [parentUserId], references: [id], onDelete: Cascade)
+  ownerTutor User       @relation("TutorOwnedLeaveRequests", fields: [ownerTutorId], references: [id], onDelete: Cascade)
+  class      Class      @relation(fields: [classId, ownerTutorId], references: [id, ownerTutorId], onDelete: Cascade)
+  enrollment Enrollment @relation(fields: [enrollmentId, ownerTutorId], references: [id, ownerTutorId], onDelete: Cascade)
+  lesson     Lesson     @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  resolvedBy User?      @relation("TutorResolvedLeaveRequests", fields: [resolvedById], references: [id], onDelete: SetNull)
+
+  @@index([ownerTutorId, status, createdAt(sort: Desc)])
+  @@index([parentLinkId, createdAt(sort: Desc)])
+  @@map("parent_leave_requests")
+}
+
+model ParentPedagogicalNote {
+  id           String                        @id @default(cuid())
+  parentLinkId String                        @map("parent_link_id")
+  enrollmentId String                        @map("enrollment_id")
+  classId      String                        @map("class_id")
+  ownerTutorId String                        @map("owner_tutor_id")
+  authorUserId String                        @map("author_user_id")
+  authorRole   String                        @map("author_role")
+  category     ParentPedagogicalNoteCategory
+  goalId       String?                       @map("goal_id")
+  lessonId     String?                       @map("lesson_id")
+  content      String                        @db.Text
+  tutorReply   String?                       @map("tutor_reply") @db.Text
+  repliedAt    DateTime?                     @map("replied_at")
+  createdAt    DateTime                      @default(now()) @map("created_at")
+  updatedAt    DateTime                      @updatedAt @map("updated_at")
+
+  parentLink ParentLink @relation(fields: [parentLinkId], references: [id], onDelete: Cascade)
+  enrollment Enrollment @relation(fields: [enrollmentId, ownerTutorId], references: [id, ownerTutorId], onDelete: Cascade)
+  class      Class      @relation(fields: [classId, ownerTutorId], references: [id, ownerTutorId], onDelete: Cascade)
+  ownerTutor User       @relation("TutorOwnedParentNotes", fields: [ownerTutorId], references: [id], onDelete: Cascade)
+  authorUser User       @relation("AuthoredParentNotes", fields: [authorUserId], references: [id], onDelete: Cascade)
+  lesson     Lesson?    @relation(fields: [lessonId], references: [id], onDelete: SetNull)
+
+  @@index([ownerTutorId, classId, createdAt(sort: Desc)])
+  @@index([parentLinkId, createdAt(sort: Desc)])
+  @@map("parent_pedagogical_notes")
+}
+
+// ============================================================================
+// MODULE 08: TUITION & FINANCE (INTEGER MINOR UNITS, APPEND-ONLY PAYMENTS)
+// Strict Architectural Rule: Reports MUST NEVER import Tuition!
+// ============================================================================
+
+enum TuitionCurrencyCode {
+  VND
+  USD
+}
+
+enum FeePlanScope {
+  CLASS
+  STUDENT_ENROLLMENT
+}
+
+enum FeeBillingModel {
+  PER_SESSION
+  PER_HOUR
+  MONTHLY_FIXED
+  PREPAID_PACKAGE
+}
+
+enum AbsenceBillingPolicy {
+  CHARGE_UNEXCUSED_ONLY
+  WAIVE_EXCUSED_AND_MAKEUP
+  CHARGE_ALL_SCHEDULED
+}
+
+enum TuitionChargeSource {
+  AUTO_COMPLETED_LESSONS
+  MONTHLY_CYCLE
+  PREPAID_PACKAGE
+  MANUAL
+}
+
+enum PaymentMethod {
+  CASH
+  BANK_TRANSFER
+}
+
+enum PaymentEntryKind {
+  PAYMENT
+  REVERSAL
+}
+
+enum PaymentConfirmationStatus {
+  PENDING_CONFIRMATION
+  CONFIRMED
+  REJECTED
+}
+
+enum TuitionInquiryStatus {
+  OPEN
+  RESOLVED
+}
+
+model TuitionUploadStaging {
+  id               String               @id @default(cuid())
+  uploadedById     String               @map("uploaded_by_id")
+  objectKey        String               @unique @map("object_key")
+  fileName         String               @map("file_name")
+  detectedMimeType String               @map("detected_mime_type")
+  sizeBytes        Int                  @map("size_bytes")
+  checksumSha256   String               @map("checksum_sha256")
+  status           AttachmentScanStatus @default(VERIFIED)
+  expiresAt        DateTime             @map("expires_at")
+  createdAt        DateTime             @default(now()) @map("created_at")
+
+  uploadedBy User @relation("UserTuitionUploadStagings", fields: [uploadedById], references: [id], onDelete: Cascade)
+
+  @@index([uploadedById, createdAt(sort: Desc)])
+  @@index([expiresAt])
+  @@map("tuition_upload_stagings")
+}
+
+model FeePlan {
+  id                   String               @id @default(cuid())
+  ownerTutorId         String               @map("owner_tutor_id")
+  classId              String               @map("class_id")
+  enrollmentId         String?              @map("enrollment_id")
+  studentProfileId     String?              @map("student_profile_id")
+  scope                FeePlanScope
+  billingModel         FeeBillingModel      @map("billing_model")
+  currencyCode         TuitionCurrencyCode  @default(VND) @map("currency_code")
+  currencyExponent     Int                  @default(0) @map("currency_exponent")
+  unitRateMinor        Int                  @map("unit_rate_minor")
+  packageSessionsCount Int?                 @map("package_sessions_count")
+  discountPercent      Int                  @default(0) @map("discount_percent")
+  discountFixedMinor   Int                  @default(0) @map("discount_fixed_minor")
+  absencePolicy        AbsenceBillingPolicy @default(CHARGE_UNEXCUSED_ONLY) @map("absence_policy")
+  defaultDueDayOfMonth Int                  @default(10) @map("default_due_day_of_month")
+  notes                String?              @db.Text
+  isActive             Boolean              @default(true) @map("is_active")
+  createdAt            DateTime             @default(now()) @map("created_at")
+  updatedAt            DateTime             @updatedAt @map("updated_at")
+
+  ownerTutor     User             @relation("TutorOwnedFeePlans", fields: [ownerTutorId], references: [id], onDelete: Cascade)
+  class          Class            @relation(fields: [classId, ownerTutorId], references: [id, ownerTutorId], onDelete: Cascade)
+  enrollment     Enrollment?      @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  studentProfile StudentProfile?  @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+  histories      FeePlanHistory[]
+  charges        TuitionCharge[]
+
+  @@unique([classId, enrollmentId])
+  @@index([ownerTutorId, classId, isActive])
+  @@map("fee_plans")
+}
+
+model FeePlanHistory {
+  id                      String   @id @default(cuid())
+  feePlanId               String   @map("fee_plan_id")
+  previousRateMinor       Int?     @map("previous_rate_minor")
+  newRateMinor            Int      @map("new_rate_minor")
+  previousDiscountPercent Int?     @map("previous_discount_percent")
+  newDiscountPercent      Int      @map("new_discount_percent")
+  previousDiscountMinor   Int?     @map("previous_discount_minor")
+  newDiscountMinor        Int      @map("new_discount_minor")
+  reason                  String?  @db.Text
+  changedByUserId         String   @map("changed_by_user_id")
+  changedAt               DateTime @default(now()) @map("changed_at")
+
+  feePlan   FeePlan @relation(fields: [feePlanId], references: [id], onDelete: Cascade)
+  changedBy User    @relation("ActorFeePlanHistoryEdits", fields: [changedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([feePlanId, changedAt(sort: Desc)])
+  @@map("fee_plan_histories")
+}
+
+model TutorBankAccount {
+  id                String   @id @default(cuid())
+  ownerTutorId      String   @map("owner_tutor_id")
+  bankBin           String   @map("bank_bin")
+  bankShortName     String   @map("bank_short_name")
+  accountNumber     String   @map("account_number")
+  accountHolderName String   @map("account_holder_name")
+  isDefault         Boolean  @default(false) @map("is_default")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  ownerTutor User @relation("TutorOwnedBankAccounts", fields: [ownerTutorId], references: [id], onDelete: Cascade)
+
+  @@unique([ownerTutorId, bankBin, accountNumber])
+  @@index([ownerTutorId, isDefault])
+  @@map("tutor_bank_accounts")
+}
+
+model TuitionCharge {
+  id               String              @id @default(cuid())
+  chargeCode       String              @unique @map("charge_code")
+  ownerTutorId     String              @map("owner_tutor_id")
+  classId          String              @map("class_id")
+  enrollmentId     String              @map("enrollment_id")
+  studentProfileId String              @map("student_profile_id")
+  feePlanId        String?             @map("fee_plan_id")
+  billingMonth     String?             @map("billing_month")
+  title            String
+  description      String?             @db.Text
+  source           TuitionChargeSource
+  currencyCode     TuitionCurrencyCode @default(VND) @map("currency_code")
+  currencyExponent Int                 @default(0) @map("currency_exponent")
+  amountDueMinor   Int                 @map("amount_due_minor")
+  dueDate          String              @map("due_date")
+  breakdown        Json
+  billedLessonIds  String[]            @default([]) @map("billed_lesson_ids")
+  createdAt        DateTime            @default(now()) @map("created_at")
+  updatedAt        DateTime            @updatedAt @map("updated_at")
+
+  ownerTutor     User                      @relation("TutorOwnedTuitionCharges", fields: [ownerTutorId], references: [id], onDelete: Cascade)
+  class          Class                     @relation(fields: [classId, ownerTutorId], references: [id, ownerTutorId], onDelete: Cascade)
+  enrollment     Enrollment                @relation(fields: [enrollmentId, ownerTutorId], references: [id, ownerTutorId], onDelete: Cascade)
+  studentProfile StudentProfile            @relation(fields: [studentProfileId, ownerTutorId], references: [id, ownerTutorId], onDelete: Cascade)
+  feePlan        FeePlan?                  @relation(fields: [feePlanId], references: [id], onDelete: SetNull)
+  adjustments    TuitionChargeAdjustment[]
+  payments       TuitionPayment[]
+  inquiries      TuitionInquiry[]
+
+  @@index([ownerTutorId, classId, createdAt(sort: Desc)])
+  @@index([enrollmentId, billingMonth])
+  @@index([ownerTutorId, dueDate])
+  @@map("tuition_charges")
+}
+
+model TuitionChargeAdjustment {
+  id                  String   @id @default(cuid())
+  chargeId            String   @map("charge_id")
+  previousAmountMinor Int      @map("previous_amount_minor")
+  newAmountMinor      Int      @map("new_amount_minor")
+  deltaMinor          Int      @map("delta_minor")
+  reason              String   @db.Text
+  changedByUserId     String   @map("changed_by_user_id")
+  changedAt           DateTime @default(now()) @map("changed_at")
+
+  charge    TuitionCharge @relation(fields: [chargeId], references: [id], onDelete: Cascade)
+  changedBy User          @relation("ActorChargeAdjustments", fields: [changedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([chargeId, changedAt(sort: Desc)])
+  @@map("tuition_charge_adjustments")
+}
+
+model TuitionPayment {
+  id                 String                    @id @default(cuid())
+  receiptNumber      String                    @unique @map("receipt_number")
+  ownerTutorId       String                    @map("owner_tutor_id")
+  chargeId           String                    @map("charge_id")
+  enrollmentId       String                    @map("enrollment_id")
+  kind               PaymentEntryKind          @default(PAYMENT)
+  reversesPaymentId  String?                   @unique @map("reverses_payment_id")
+  method             PaymentMethod
+  confirmationStatus PaymentConfirmationStatus @default(CONFIRMED) @map("confirmation_status")
+  currencyCode       TuitionCurrencyCode       @default(VND) @map("currency_code")
+  currencyExponent   Int                       @default(0) @map("currency_exponent")
+  amountMinor        Int                       @map("amount_minor")
+  paidAt             DateTime                  @default(now()) @map("paid_at")
+  referenceNote      String?                   @map("reference_note") @db.Text
+  enteredByUserId    String                    @map("entered_by_user_id")
+  enteredByRole      String                    @map("entered_by_role")
+  confirmedByUserId  String?                   @map("confirmed_by_user_id")
+  confirmedAt        DateTime?                 @map("confirmed_at")
+  rejectionReason    String?                   @map("rejection_reason") @db.Text
+  createdAt          DateTime                  @default(now()) @map("created_at")
+
+  ownerTutor        User            @relation("TutorOwnedTuitionPayments", fields: [ownerTutorId], references: [id], onDelete: Cascade)
+  charge            TuitionCharge   @relation(fields: [chargeId], references: [id], onDelete: Cascade)
+  enrollment        Enrollment      @relation(fields: [enrollmentId, ownerTutorId], references: [id, ownerTutorId], onDelete: Cascade)
+  reversesPayment   TuitionPayment? @relation("PaymentReversalLink", fields: [reversesPaymentId], references: [id], onDelete: Restrict)
+  reversedByPayment TuitionPayment? @relation("PaymentReversalLink")
+  enteredBy         User            @relation("ActorEnteredTuitionPayments", fields: [enteredByUserId], references: [id], onDelete: Restrict)
+  confirmedBy       User?           @relation("TutorConfirmedTuitionPayments", fields: [confirmedByUserId], references: [id], onDelete: SetNull)
+  proofAttachment   Attachment?
+
+  @@index([chargeId, createdAt(sort: Desc)])
+  @@index([ownerTutorId, confirmationStatus, paidAt(sort: Desc)])
+  @@map("tuition_payments")
+}
+
+model TuitionInquiry {
+  id               String               @id @default(cuid())
+  ownerTutorId     String               @map("owner_tutor_id")
+  classId          String               @map("class_id")
+  enrollmentId     String               @map("enrollment_id")
+  studentProfileId String               @map("student_profile_id")
+  chargeId         String               @map("charge_id")
+  parentLinkId     String               @map("parent_link_id")
+  parentUserId     String               @map("parent_user_id")
+  message          String               @db.Text
+  status           TuitionInquiryStatus @default(OPEN)
+  tutorResponse    String?              @map("tutor_response") @db.Text
+  resolvedById     String?              @map("resolved_by_id")
+  resolvedAt       DateTime?            @map("resolved_at")
+  createdAt        DateTime             @default(now()) @map("created_at")
+  updatedAt        DateTime             @updatedAt @map("updated_at")
+
+  ownerTutor     User           @relation("TutorOwnedTuitionInquiries", fields: [ownerTutorId], references: [id], onDelete: Cascade)
+  class          Class          @relation(fields: [classId, ownerTutorId], references: [id, ownerTutorId], onDelete: Cascade)
+  enrollment     Enrollment     @relation(fields: [enrollmentId, ownerTutorId], references: [id, ownerTutorId], onDelete: Cascade)
+  studentProfile StudentProfile @relation(fields: [studentProfileId, ownerTutorId], references: [id, ownerTutorId], onDelete: Cascade)
+  charge         TuitionCharge  @relation(fields: [chargeId], references: [id], onDelete: Cascade)
+  parentLink     ParentLink     @relation(fields: [parentLinkId], references: [id], onDelete: Cascade)
+  parentUser     User           @relation("ParentSubmittedTuitionInquiries", fields: [parentUserId], references: [id], onDelete: Cascade)
+  resolvedBy     User?          @relation("TutorResolvedTuitionInquiries", fields: [resolvedById], references: [id], onDelete: SetNull)
+
+  @@index([chargeId, createdAt(sort: Desc)])
+  @@index([ownerTutorId, status, createdAt(sort: Desc)])
+  @@map("tuition_inquiries")
+}
+
+// ============================================================================
+// MODULE 09: MESSAGING, ANNOUNCEMENTS & NOTIFICATIONS
+// ============================================================================
+
+enum ChatThreadType {
+  DIRECT_TUTOR_STUDENT
+  DIRECT_TUTOR_PARENT
+  CLASS_GROUP
+  TRIAD_GROUP
+}
+
+enum ChatMessageType {
+  TEXT
+  IMAGE
+  FILE
+  VOICE_NOTE
+  CALL_LINK
+}
+
+enum AnnouncementScope {
+  CLASS
+  INDIVIDUAL_STUDENTS
+  CLASS_PARENTS
+  INDIVIDUAL_PARENTS
+}
+
+enum NotificationCategory {
+  NEW_ASSIGNMENT
+  ASSIGNMENT_DEADLINE
+  STUDENT_SUBMITTED
+  GRADE_PUBLISHED
+  LESSON_REMINDER
+  LESSON_RESCHEDULED_OR_CANCELLED
+  STUDENT_ABSENT
+  NEW_REPORT
+  INVITATION_OR_LINK
+  LEAVE_OR_RESCHEDULE_RESULT
+  TUITION_NEW_CHARGE
+  TUITION_DUE_REMINDER
+  ANNOUNCEMENT
+}
+
+model ChatUploadStaging {
+  id               String               @id @default(cuid())
+  uploadedById     String               @map("uploaded_by_id")
+  purpose          String               @default("CHAT")
+  objectKey        String               @unique @map("object_key")
+  fileName         String               @map("file_name")
+  detectedMimeType String               @map("detected_mime_type")
+  sizeBytes        Int                  @map("size_bytes")
+  checksumSha256   String               @map("checksum_sha256")
+  status           AttachmentScanStatus @default(VERIFIED)
+  expiresAt        DateTime             @map("expires_at")
+  createdAt        DateTime             @default(now()) @map("created_at")
+
+  uploadedBy User @relation("UserChatUploadStagings", fields: [uploadedById], references: [id], onDelete: Cascade)
+
+  @@index([uploadedById, createdAt(sort: Desc)])
+  @@index([expiresAt])
+  @@map("chat_upload_stagings")
+}
+
+model ChatThread {
+  id                 String         @id @default(cuid())
+  threadType         ChatThreadType @map("thread_type")
+  ownerTutorId       String         @map("owner_tutor_id")
+  classId            String?        @map("class_id")
+  enrollmentId       String?        @map("enrollment_id")
+  parentLinkId       String?        @map("parent_link_id")
+  title              String
+  lastMessageAt      DateTime?      @map("last_message_at")
+  lastMessagePreview String?        @map("last_message_preview")
+  createdAt          DateTime       @default(now()) @map("created_at")
+  updatedAt          DateTime       @updatedAt @map("updated_at")
+
+  ownerTutor   User              @relation("TutorOwnedChatThreads", fields: [ownerTutorId], references: [id], onDelete: Cascade)
+  class        Class?            @relation(fields: [classId], references: [id], onDelete: Cascade)
+  enrollment   Enrollment?       @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  parentLink   ParentLink?       @relation(fields: [parentLinkId], references: [id], onDelete: Cascade)
+  participants ChatParticipant[]
+  messages     ChatMessage[]
+
+  @@index([ownerTutorId, updatedAt(sort: Desc)])
+  @@index([classId, threadType])
+  @@index([enrollmentId, threadType])
+  @@map("chat_threads")
+}
+
+model ChatParticipant {
+  id          String    @id @default(cuid())
+  threadId    String    @map("thread_id")
+  userId      String    @map("user_id")
+  role        String
+  isMuted     Boolean   @default(false) @map("is_muted")
+  lastReadAt  DateTime? @map("last_read_at")
+  lastSeenAt  DateTime? @map("last_seen_at")
+  typingUntil DateTime? @map("typing_until")
+  joinedAt    DateTime  @default(now()) @map("joined_at")
+
+  thread ChatThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  user   User       @relation("UserChatParticipations", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([threadId, userId])
+  @@index([userId, joinedAt(sort: Desc)])
+  @@map("chat_participants")
+}
+
+model ChatMessage {
+  id               String          @id @default(cuid())
+  threadId         String          @map("thread_id")
+  senderUserId     String          @map("sender_user_id")
+  senderRole       String          @map("sender_role")
+  messageType      ChatMessageType @default(TEXT) @map("message_type")
+  body             String?         @db.Text
+  durationSeconds  Int?            @map("duration_seconds")
+  callRoomUrl      String?         @map("call_room_url")
+  replyToMessageId String?         @map("reply_to_message_id")
+  isPinned         Boolean         @default(false) @map("is_pinned")
+  isRevoked        Boolean         @default(false) @map("is_revoked")
+  editedAt         DateTime?       @map("edited_at")
+  createdAt        DateTime        @default(now()) @map("created_at")
+  updatedAt        DateTime        @updatedAt @map("updated_at")
+
+  thread          ChatThread    @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  sender          User          @relation("UserSentChatMessages", fields: [senderUserId], references: [id], onDelete: Restrict)
+  replyToMessage  ChatMessage?  @relation("ChatMessageReply", fields: [replyToMessageId], references: [id], onDelete: SetNull)
+  replies         ChatMessage[] @relation("ChatMessageReply")
+  attachment      Attachment?
+
+  @@index([threadId, createdAt(sort: Asc)])
+  @@index([threadId, isPinned])
+  @@map("chat_messages")
+}
+
+model Announcement {
+  id           String            @id @default(cuid())
+  ownerTutorId String            @map("owner_tutor_id")
+  classId      String            @map("class_id")
+  scope        AnnouncementScope
+  title        String
+  content      String            @db.Text
+  isPinned     Boolean           @default(false) @map("is_pinned")
+  createdAt    DateTime          @default(now()) @map("created_at")
+  updatedAt    DateTime          @updatedAt @map("updated_at")
+
+  ownerTutor User                    @relation("TutorOwnedAnnouncements", fields: [ownerTutorId], references: [id], onDelete: Cascade)
+  class      Class                   @relation(fields: [classId, ownerTutorId], references: [id, ownerTutorId], onDelete: Cascade)
+  recipients AnnouncementRecipient[]
+
+  @@index([ownerTutorId, classId, isPinned, createdAt(sort: Desc)])
+  @@map("announcements")
+}
+
+model AnnouncementRecipient {
+  id              String    @id @default(cuid())
+  announcementId  String    @map("announcement_id")
+  recipientUserId String    @map("recipient_user_id")
+  recipientRole   String    @map("recipient_role")
+  readAt          DateTime? @map("read_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  announcement  Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  recipientUser User         @relation("UserAnnouncementReceipts", fields: [recipientUserId], references: [id], onDelete: Cascade)
+
+  @@unique([announcementId, recipientUserId])
+  @@index([recipientUserId, readAt])
+  @@map("announcement_recipients")
+}
+
+model Notification {
+  id               String               @id @default(cuid())
+  recipientUserId  String               @map("recipient_user_id")
+  category         NotificationCategory
+  dedupeKey        String               @map("dedupe_key")
+  title            String
+  body             String               @db.Text
+  actionHref       String?              @map("action_href")
+  classId          String?              @map("class_id")
+  studentProfileId String?              @map("student_profile_id")
+  isRead           Boolean              @default(false) @map("is_read")
+  readAt           DateTime?            @map("read_at")
+  createdAt        DateTime             @default(now()) @map("created_at")
+
+  recipientUser  User            @relation("UserNotifications", fields: [recipientUserId], references: [id], onDelete: Cascade)
+  class          Class?          @relation(fields: [classId], references: [id], onDelete: SetNull)
+  studentProfile StudentProfile? @relation(fields: [studentProfileId], references: [id], onDelete: SetNull)
+
+  @@unique([recipientUserId, dedupeKey])
+  @@index([recipientUserId, isRead, createdAt(sort: Desc)])
+  @@map("notifications")
+}
+
+model NotificationPreference {
+  userId             String   @id @map("user_id")
+  inAppEnabled       Boolean  @default(true) @map("in_app_enabled")
+  emailDigestEnabled Boolean  @default(false) @map("email_digest_enabled")
+  mutedCategories    String[] @default([]) @map("muted_categories")
+  quietHoursStart    String?  @map("quiet_hours_start")
+  quietHoursEnd      String?  @map("quiet_hours_end")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notification_preferences")
+}
+
+// ============================================================================
+// MODULE 10: AI INTEGRATION, ENTITLEMENTS, DRAFT REVIEW & STUDENT GUARDRAILS
+// ============================================================================
+
+enum PlanTier {
+  BASIC
+  PRO
+}
+
+enum EntitlementStatus {
+  ACTIVE
+  EXPIRED
+}
+
+enum AiDraftKind {
+  EXAM_QUESTIONS
+  FLASHCARD_DECK
+  PRINTABLE_WORKSHEET
+  LESSON_PLAN
+  PERIODIC_TEACHING_PLAN
+  DIALOGUE_OR_STORY
+  SIMPLIFIED_CONTENT
+  WRITING_EVALUATION
+  PROGRESS_REPORT_INSIGHT
+}
+
+enum AiReviewStatus {
+  DRAFT_PENDING_REVIEW
+  APPROVED_COMMITTED
+  DISCARDED
+}
+
+enum AiStudentAssistMode {
+  EXPLAIN_VOCAB_GRAMMAR
+  STEP_BY_STEP_HINT
+  PERSONALIZED_PRACTICE
+  CONVERSATION_PRACTICE
+}
+
+model Entitlement {
+  userId                String            @id @map("user_id")
+  planTier              PlanTier          @default(BASIC) @map("plan_tier")
+  status                EntitlementStatus @default(ACTIVE)
+  monthlyTokenLimit     Int               @default(500000) @map("monthly_token_limit")
+  monthlyBudgetUsdCents Int               @default(1500) @map("monthly_budget_usd_cents")
+  expiresAt             DateTime?         @map("expires_at")
+  updatedAt             DateTime          @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("entitlements")
+}
+
+model AiDraftRecord {
+  id                    String           @id @default(cuid())
+  ownerTutorId          String           @map("owner_tutor_id")
+  kind                  AiDraftKind
+  title                 String
+  subjectCode           SubjectCode      @default(ENGLISH) @map("subject_code")
+  proficiencyLevel      ProficiencyLevel @default(UNSPECIFIED) @map("proficiency_level")
+  reviewStatus          AiReviewStatus   @default(DRAFT_PENDING_REVIEW) @map("review_status")
+  providerName          String           @map("provider_name")
+  promptTokens          Int              @map("prompt_tokens")
+  completionTokens      Int              @map("completion_tokens")
+  estimatedCostUsdCents Int              @map("estimated_cost_usd_cents")
+  piiScrubbedCount      Int              @default(0) @map("pii_scrubbed_count")
+  payload               Json
+  committedTargetType   String?          @map("committed_target_type")
+  committedTargetId     String?          @map("committed_target_id")
+  reviewedAt            DateTime?        @map("reviewed_at")
+  createdAt             DateTime         @default(now()) @map("created_at")
+  updatedAt             DateTime         @updatedAt @map("updated_at")
+
+  ownerTutor User @relation("TutorOwnedAiDrafts", fields: [ownerTutorId], references: [id], onDelete: Cascade)
+
+  @@index([ownerTutorId, createdAt(sort: Desc)])
+  @@index([ownerTutorId, kind, reviewStatus])
+  @@map("ai_draft_records")
+}
+
+model ClassAiPolicy {
+  id                                 String   @id @default(cuid())
+  classId                            String   @unique @map("class_id")
+  ownerTutorId                       String   @map("owner_tutor_id")
+  studentAiEnabled                   Boolean  @default(false) @map("student_ai_enabled")
+  allowGrammarVocabExplain           Boolean  @default(true) @map("allow_grammar_vocab_explain")
+  allowStepByStepHints               Boolean  @default(true) @map("allow_step_by_step_hints")
+  allowPersonalizedDrills            Boolean  @default(true) @map("allow_personalized_drills")
+  blockDirectAnswersOnOpenAssignments Boolean @default(true) @map("block_direct_answers_on_open_assignments")
+  dailyStudentQueryLimit             Int      @default(20) @map("daily_student_query_limit")
+  updatedAt                          DateTime @updatedAt @map("updated_at")
+
+  class      Class @relation(fields: [classId, ownerTutorId], references: [id, ownerTutorId], onDelete: Cascade)
+  ownerTutor User  @relation("TutorOwnedClassAiPolicies", fields: [ownerTutorId], references: [id], onDelete: Cascade)
+
+  @@unique([classId, ownerTutorId])
+  @@index([ownerTutorId])
+  @@map("class_ai_policies")
+}
+
+model StudentAiTutorTurn {
+  id                    String              @id @default(cuid())
+  studentUserId         String              @map("student_user_id")
+  classId               String              @map("class_id")
+  mode                  AiStudentAssistMode
+  studentPrompt         String              @map("student_prompt") @db.Text
+  tutorResponse         String              @map("tutor_response") @db.Text
+  guardrailApplied      String              @map("guardrail_applied")
+  vocabularyToReview    Json                @map("vocabulary_to_review")
+  personalizedMiniQuiz  Json                @map("personalized_mini_quiz")
+  promptTokens          Int                 @map("prompt_tokens")
+  completionTokens      Int                 @map("completion_tokens")
+  estimatedCostUsdCents Int                 @map("estimated_cost_usd_cents")
+  createdAt             DateTime            @default(now()) @map("created_at")
+
+  studentUser User  @relation("StudentAiTurns", fields: [studentUserId], references: [id], onDelete: Cascade)
+  class       Class @relation(fields: [classId], references: [id], onDelete: Cascade)
+
+  @@index([studentUserId, classId, createdAt(sort: Desc)])
+  @@index([classId, createdAt(sort: Desc)])
+  @@map("student_ai_tutor_turns")
+}
+
+// ============================================================================
+// MODULE 11: PRODUCTION READINESS, OPERATIONS, BACKUPS & USER FEEDBACK
+// ============================================================================
+
+enum DatabaseBackupKind {
+  SCHEDULED
+  MANUAL_SNAPSHOT
+}
+
+enum AppErrorSource {
+  FRONTEND
+  BACKEND
+  API_ROUTE
+  CRON
+}
+
+enum AppErrorSeverity {
+  INFO
+  WARN
+  ERROR
+  CRITICAL
+}
+
+enum FeedbackCategory {
+  BUG_REPORT
+  FEATURE_REQUEST
+  UX_FEEDBACK
+  CONTENT_ISSUE
+}
+
+enum FeedbackStatus {
+  OPEN
+  IN_REVIEW
+  RESOLVED
+}
+
+model DatabaseBackupRecord {
+  id                       String             @id @default(cuid())
+  backupLabel              String             @map("backup_label")
+  backupKind               DatabaseBackupKind @default(MANUAL_SNAPSHOT) @map("backup_kind")
+  schemaMigrationsCount    Int                @map("schema_migrations_count")
+  tableRowCountsSnapshot   Json               @map("table_row_counts_snapshot")
+  checksumSha256           String             @map("checksum_sha256")
+  restoreVerified          Boolean            @default(false) @map("restore_verified")
+  restoreVerifiedAt        DateTime?          @map("restore_verified_at")
+  restoreVerificationNotes String?            @map("restore_verification_notes") @db.Text
+  triggeredByUserId        String?            @map("triggered_by_user_id")
+  createdAt                DateTime           @default(now()) @map("created_at")
+
+  @@index([createdAt(sort: Desc)])
+  @@index([restoreVerified, createdAt(sort: Desc)])
+  @@map("database_backup_records")
+}
+
+model AppErrorLog {
+  id               String           @id @default(cuid())
+  source           AppErrorSource   @default(BACKEND)
+  severity         AppErrorSeverity @default(ERROR)
+  errorCode        String           @map("error_code")
+  sanitizedMessage String           @map("sanitized_message") @db.Text
+  routePath        String?          @map("route_path")
+  actorRole        String?          @map("actor_role")
+  createdAt        DateTime         @default(now()) @map("created_at")
+
+  @@index([createdAt(sort: Desc)])
+  @@index([source, severity, createdAt(sort: Desc)])
+  @@map("app_error_logs")
+}
+
+model ApiPerformanceSample {
+  id               String   @id @default(cuid())
+  routeOrOperation String   @map("route_or_operation")
+  durationMs       Int      @map("duration_ms")
+  statusCode       Int      @map("status_code")
+  isError          Boolean  @default(false) @map("is_error")
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  @@index([routeOrOperation, createdAt(sort: Desc)])
+  @@index([createdAt(sort: Desc)])
+  @@map("api_performance_samples")
+}
+
+model UserFeedbackReport {
+  id               String           @id @default(cuid())
+  reporterUserId   String           @map("reporter_user_id")
+  reporterName     String           @map("reporter_name")
+  reporterRole     String           @map("reporter_role")
+  category         FeedbackCategory @default(BUG_REPORT)
+  title            String
+  description      String           @db.Text
+  pagePath         String?          @map("page_path")
+  status           FeedbackStatus   @default(OPEN)
+  resolutionNote   String?          @map("resolution_note") @db.Text
+  resolvedByUserId String?          @map("resolved_by_user_id")
+  resolvedAt       DateTime?        @map("resolved_at")
+  createdAt        DateTime         @default(now()) @map("created_at")
+  updatedAt        DateTime         @updatedAt @map("updated_at")
+
+  @@index([reporterUserId, createdAt(sort: Desc)])
+  @@index([status, createdAt(sort: Desc)])
+  @@map("user_feedback_reports")
 }

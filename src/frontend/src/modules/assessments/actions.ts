@@ -5,6 +5,7 @@ import type {
   AssessmentActionResult,
   AssignmentExtensionDTO,
   CreateAssignmentInput,
+  CreateQuickClassAssignmentInput,
   CreateExamInput,
   ExamDetailDTO,
   ExamSummaryDTO,
@@ -15,6 +16,7 @@ import type {
   SubmitAssignmentWorkInput,
   TutorAssignmentDetailDTO,
   TutorAssignmentSummaryDTO,
+  TutorClassAssignmentItemDTO,
   TutorOfflineSubmissionInput,
   TutorSubmissionDetailDTO,
   UpdateAssignmentInput,
@@ -23,9 +25,11 @@ import type {
 import { toAssessmentActionFailure } from './lib/errors';
 import {
   archiveTutorAssignment,
+  createQuickClassAssignment,
   createTutorAssignment,
   duplicateTutorAssignment,
   grantStudentAssignmentExtension,
+  listClassAssignmentsForTutor,
   publishAssignmentGrades,
   publishTutorAssignment,
   updateTutorAssignment,
@@ -93,13 +97,83 @@ export async function archiveExamAction(
   }
 }
 
+function safeRevalidatePath(path: string): void {
+  try {
+    revalidatePath(path);
+  } catch {
+    // Ignore revalidatePath no-op in isolated non-Next test runtimes.
+  }
+}
+
+function revalidateAssignmentPaths(options?: {
+  assignmentId?: string;
+  classId?: string;
+}): void {
+  const paths = [
+    '/vi/student',
+    '/en/student',
+    '/vi/student/assignments',
+    '/en/student/assignments',
+    '/vi/student/classes',
+    '/en/student/classes',
+    '/vi/tutor/assignments',
+    '/en/tutor/assignments',
+    '/vi/tutor/classes',
+    '/en/tutor/classes',
+  ];
+
+  if (options?.classId) {
+    paths.push(
+      `/vi/student/classes/${options.classId}`,
+      `/en/student/classes/${options.classId}`,
+      `/vi/tutor/classes/${options.classId}`,
+      `/en/tutor/classes/${options.classId}`,
+    );
+  }
+
+  if (options?.assignmentId) {
+    paths.push(
+      `/vi/student/assignments/${options.assignmentId}`,
+      `/en/student/assignments/${options.assignmentId}`,
+      `/vi/tutor/assignments/${options.assignmentId}`,
+      `/en/tutor/assignments/${options.assignmentId}`,
+    );
+  }
+
+  for (const path of paths) {
+    safeRevalidatePath(path);
+  }
+}
+
 export async function createAssignmentAction(
   input: CreateAssignmentInput,
 ): Promise<AssessmentActionResult<TutorAssignmentDetailDTO>> {
   try {
     const data = await createTutorAssignment(input);
-    revalidatePath('/tutor/assignments');
-    revalidatePath('/student/assignments');
+    revalidateAssignmentPaths({ assignmentId: data.id, classId: data.classId });
+    return { success: true, data };
+  } catch (error) {
+    return toAssessmentActionFailure(error);
+  }
+}
+
+export async function createQuickClassAssignmentAction(
+  input: CreateQuickClassAssignmentInput,
+): Promise<AssessmentActionResult<TutorAssignmentDetailDTO>> {
+  try {
+    const data = await createQuickClassAssignment(input);
+    revalidateAssignmentPaths({ assignmentId: data.id, classId: input.classId });
+    return { success: true, data };
+  } catch (error) {
+    return toAssessmentActionFailure(error);
+  }
+}
+
+export async function listClassAssignmentsForTutorAction(
+  classId: string,
+): Promise<AssessmentActionResult<TutorClassAssignmentItemDTO[]>> {
+  try {
+    const data = await listClassAssignmentsForTutor(classId);
     return { success: true, data };
   } catch (error) {
     return toAssessmentActionFailure(error);
@@ -112,9 +186,7 @@ export async function updateAssignmentAction(
 ): Promise<AssessmentActionResult<TutorAssignmentDetailDTO>> {
   try {
     const data = await updateTutorAssignment(assignmentId, input);
-    revalidatePath('/tutor/assignments');
-    revalidatePath(`/tutor/assignments/${assignmentId}`);
-    revalidatePath('/student/assignments');
+    revalidateAssignmentPaths({ assignmentId, classId: data.classId });
     return { success: true, data };
   } catch (error) {
     return toAssessmentActionFailure(error);
@@ -126,9 +198,7 @@ export async function publishAssignmentAction(
 ): Promise<AssessmentActionResult<TutorAssignmentDetailDTO>> {
   try {
     const data = await publishTutorAssignment(assignmentId);
-    revalidatePath('/tutor/assignments');
-    revalidatePath(`/tutor/assignments/${assignmentId}`);
-    revalidatePath('/student/assignments');
+    revalidateAssignmentPaths({ assignmentId, classId: data.classId });
     return { success: true, data };
   } catch (error) {
     return toAssessmentActionFailure(error);
@@ -140,7 +210,7 @@ export async function duplicateAssignmentAction(
 ): Promise<AssessmentActionResult<TutorAssignmentDetailDTO>> {
   try {
     const data = await duplicateTutorAssignment(assignmentId);
-    revalidatePath('/tutor/assignments');
+    revalidateAssignmentPaths({ assignmentId: data.id, classId: data.classId });
     return { success: true, data };
   } catch (error) {
     return toAssessmentActionFailure(error);
@@ -152,8 +222,7 @@ export async function archiveAssignmentAction(
 ): Promise<AssessmentActionResult<TutorAssignmentSummaryDTO>> {
   try {
     const data = await archiveTutorAssignment(assignmentId);
-    revalidatePath('/tutor/assignments');
-    revalidatePath('/student/assignments');
+    revalidateAssignmentPaths({ assignmentId, classId: data.classId });
     return { success: true, data };
   } catch (error) {
     return toAssessmentActionFailure(error);
@@ -171,8 +240,7 @@ export async function grantAssignmentExtensionAction(
       studentProfileId,
       input,
     );
-    revalidatePath(`/tutor/assignments/${assignmentId}`);
-    revalidatePath('/student/assignments');
+    revalidateAssignmentPaths({ assignmentId });
     return { success: true, data };
   } catch (error) {
     return toAssessmentActionFailure(error);
@@ -185,8 +253,7 @@ export async function publishAssignmentGradesAction(
 ): Promise<AssessmentActionResult<TutorAssignmentDetailDTO>> {
   try {
     const data = await publishAssignmentGrades(assignmentId, input);
-    revalidatePath(`/tutor/assignments/${assignmentId}`);
-    revalidatePath('/student/assignments');
+    revalidateAssignmentPaths({ assignmentId, classId: data.classId });
     return { success: true, data };
   } catch (error) {
     return toAssessmentActionFailure(error);
@@ -199,9 +266,7 @@ export async function submitStudentWorkAction(
 ): Promise<AssessmentActionResult<StudentAssignmentDetailDTO>> {
   try {
     const data = await submitStudentWork(assignmentId, input);
-    revalidatePath('/student/assignments');
-    revalidatePath(`/student/assignments/${assignmentId}`);
-    revalidatePath(`/tutor/assignments/${assignmentId}`);
+    revalidateAssignmentPaths({ assignmentId, classId: data.classId });
     return { success: true, data };
   } catch (error) {
     return toAssessmentActionFailure(error);

@@ -396,6 +396,26 @@ export async function submitStudentWork(
       },
       tx,
     );
+
+    if (typeof (tx as any).outboxEvent?.create === 'function') {
+      await tx.outboxEvent.create({
+        data: {
+          topic: 'SUBMISSION_CREATED',
+          aggregateType: 'Submission',
+          aggregateId: createdSub.id,
+          payload: {
+            submissionId: createdSub.id,
+            assignmentId: assignment.id,
+            assignmentTitle: assignment.currentVersion?.title ?? assignment.title,
+            ownerTutorId: assignment.ownerTutorId,
+            classId: assignment.classId,
+            enrollmentId: classEnrollment.id,
+            studentProfileId: classEnrollment.studentProfileId,
+            studentName: actor.name ?? actor.username ?? 'Student',
+          },
+        },
+      });
+    }
   });
 
   const detail = await getStudentAssignmentDetail(assignment.id, actor);

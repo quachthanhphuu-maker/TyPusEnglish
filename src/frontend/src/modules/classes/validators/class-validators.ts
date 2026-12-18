@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { normalizeEmail } from '@/modules/accounts/lib/email';
+import { normalizeEmail } from '@/lib/email';
 import {
   CLASS_STATUSES,
   CLASS_TYPES,
@@ -14,6 +14,78 @@ const CONTROL_CHARS_RE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
 const SAFE_ID_RE = /^[A-Za-z0-9_-]{2,64}$/;
 const PHONE_RE = /^[0-9+\-\s().]{6,20}$/;
 const DIRECT_TOKEN_RE = /^[A-Za-z0-9_-]{16,128}$/;
+const ZALO_NORMALIZED_PHONE_RE = /^\+?[0-9]{9,15}$/;
+const ALLOWED_ZALO_HOSTS = new Set(['zalo.me', 'chat.zalo.me']);
+
+export function normalizeZaloPhone(raw: string): string | null {
+  const cleaned = raw.trim().replace(/[\s\-.]/g, '');
+  if (!cleaned) return null;
+  if (!hasNoControlChars(cleaned) || !ZALO_NORMALIZED_PHONE_RE.test(cleaned)) {
+    return null;
+  }
+  return cleaned;
+}
+
+export function buildZaloPhoneUrl(phone: string | null | undefined): string | null {
+  if (!phone) return null;
+  const normalized = normalizeZaloPhone(phone);
+  if (!normalized) return null;
+  const digits = normalized.replace(/\D/g, '');
+  if (digits.length < 9 || digits.length > 15) return null;
+  return `https://zalo.me/${digits}`;
+}
+
+export function isValidZaloGroupUrl(raw: string): boolean {
+  if (!raw || raw.length > 500 || !hasNoControlChars(raw)) {
+    return false;
+  }
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== 'https:') return false;
+    if (parsed.username || parsed.password) return false;
+    const host = parsed.hostname.toLowerCase();
+    return ALLOWED_ZALO_HOSTS.has(host);
+  } catch {
+    return false;
+  }
+}
+
+const OptionalZaloPhoneSchema = z
+  .union([z.string(), z.null()])
+  .optional()
+  .transform((val, ctx) => {
+    if (val === undefined) return undefined;
+    if (val === null) return null;
+    const trimmed = val.trim();
+    if (trimmed.length === 0) return null;
+    const normalized = normalizeZaloPhone(trimmed);
+    if (!normalized) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'INVALID_ZALO_PHONE',
+      });
+      return z.NEVER;
+    }
+    return normalized;
+  });
+
+const OptionalZaloGroupUrlSchema = z
+  .union([z.string(), z.null()])
+  .optional()
+  .transform((val, ctx) => {
+    if (val === undefined) return undefined;
+    if (val === null) return null;
+    const trimmed = val.trim();
+    if (trimmed.length === 0) return null;
+    if (!isValidZaloGroupUrl(trimmed)) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'INVALID_ZALO_GROUP_URL',
+      });
+      return z.NEVER;
+    }
+    return trimmed;
+  });
 
 function hasNoControlChars(value: string): boolean {
   return !CONTROL_CHARS_RE.test(value);
@@ -89,6 +161,8 @@ export const CreateClassSchema = z
       .optional()
       .default('Asia/Ho_Chi_Minh'),
     description: optionalTrimmedText(2000),
+    zaloPhone: OptionalZaloPhoneSchema,
+    zaloGroupUrl: OptionalZaloGroupUrlSchema,
   })
   .superRefine((data, ctx) => {
     if (data.subjectCode === 'OTHER' && !data.customSubjectLabel) {
@@ -124,6 +198,8 @@ export const CreateClassSchema = z
       data.subjectCode === 'OTHER' ? (data.customSubjectLabel ?? null) : null,
     proficiencyTag: data.proficiencyTag ?? null,
     description: data.description ?? null,
+    zaloPhone: data.zaloPhone ?? null,
+    zaloGroupUrl: data.zaloGroupUrl ?? null,
     maxStudents: data.classType === 'ONE_TO_ONE' ? 1 : (data.maxStudents ?? 15),
   }));
 
@@ -156,6 +232,8 @@ export const UpdateClassSchema = z
       .refine(isValidIanaTimezone, 'INVALID_TIMEZONE')
       .optional(),
     description: optionalTrimmedText(2000),
+    zaloPhone: OptionalZaloPhoneSchema,
+    zaloGroupUrl: OptionalZaloGroupUrlSchema,
   })
   .superRefine((data, ctx) => {
     if (data.subjectCode === 'OTHER' && data.customSubjectLabel === null) {
@@ -197,7 +275,7 @@ export const ListTutorClassesFilterSchema = z.object({
   gradeLevel: z.string().trim().max(50).optional(),
   search: z.string().trim().max(100).optional(),
   cursor: ResourceIdSchema.optional(),
-  limit: coercedIntWithDefault(1, 50, 20),
+  limit: coercedIntWithDefault(1, 100, 20),
 });
 
 const BaseStudentProfileFields = {
@@ -285,7 +363,7 @@ export const ListTutorStudentsFilterSchema = z.object({
   excludeClassId: ResourceIdSchema.optional(),
   search: z.string().trim().max(100).optional(),
   cursor: ResourceIdSchema.optional(),
-  limit: coercedIntWithDefault(1, 50, 20),
+  limit: coercedIntWithDefault(1, 100, 20),
 });
 
 export const EnrollStudentSchema = z
@@ -347,6 +425,8 @@ export const SubmitClassCodeJoinSchema = z.object({
     }
     return normalized;
   }),
+  fullName: optionalTrimmedText(120),
+  contactPhone: BaseStudentProfileFields.contactPhone,
   studentNote: optionalTrimmedText(300),
 });
 

@@ -1,10 +1,11 @@
 import { Suspense } from 'react';
 import { getTranslations } from 'next-intl/server';
+
+export const dynamic = 'force-dynamic';
 import { ClipboardCheck } from 'lucide-react';
 import { listStudentAssignmentsQuery } from '@/modules/assessments/queries';
 import type { StudentAssignmentListItemDTO } from '@/modules/assessments/contracts/assessment-contract';
 import { StudentAssignmentsView } from '@/modules/dashboards/components/student-assignments-view';
-import { isMockMode, studentService } from '@/services/api-client';
 
 export default async function StudentAssignmentsPage({
   params,
@@ -14,21 +15,9 @@ export default async function StudentAssignmentsPage({
   const locale = params.locale === 'en' ? 'en' : 'vi';
   const t = await getTranslations('student');
 
-  const mockMode = isMockMode();
-
-  const [assignments, results, realAssignments] = mockMode
-    ? await Promise.all([
-        studentService.getDashboardAssignments().catch(() => []),
-        studentService.getPublishedResults().catch(() => []),
-        Promise.resolve(undefined as StudentAssignmentListItemDTO[] | undefined),
-      ])
-    : await Promise.all([
-        Promise.resolve([]),
-        Promise.resolve([]),
-        listStudentAssignmentsQuery().catch(
-          () => [] as StudentAssignmentListItemDTO[],
-        ),
-      ]);
+  const realAssignments = await listStudentAssignmentsQuery().catch(
+    () => [] as StudentAssignmentListItemDTO[],
+  );
 
   return (
     <div className="space-y-6">
@@ -50,8 +39,8 @@ export default async function StudentAssignmentsPage({
       >
         <StudentAssignmentsView
           locale={locale}
-          assignments={assignments}
-          results={results}
+          assignments={[]}
+          results={[]}
           realAssignments={realAssignments}
         />
       </Suspense>
