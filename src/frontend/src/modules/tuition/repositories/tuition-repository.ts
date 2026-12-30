@@ -100,6 +100,60 @@ export async function findEnrollmentForTuition(enrollmentId: string) {
   });
 }
 
+export async function findTutorActiveEnrollmentsForSettlement(
+  ownerTutorId: string,
+  classId?: string,
+) {
+  return prisma.enrollment.findMany({
+    where: {
+      ownerTutorId,
+      status: 'ACTIVE',
+      ...(classId ? { classId } : {}),
+      class: { status: 'ACTIVE' },
+    },
+    select: {
+      id: true,
+      classId: true,
+      ownerTutorId: true,
+      studentProfileId: true,
+      status: true,
+      class: { select: { id: true, name: true, status: true, ownerTutorId: true } },
+      studentProfile: { select: { id: true, fullName: true } },
+    },
+  });
+}
+
+export async function findTutorNonCancelledLessonsForClass(
+  ownerTutorId: string,
+  classId: string,
+) {
+  return prisma.lesson.findMany({
+    where: {
+      classId,
+      ownerTutorId,
+      status: { not: 'CANCELLED' },
+    },
+    select: {
+      id: true,
+      classId: true,
+      status: true,
+      occurrenceType: true,
+      scheduledStartAt: true,
+      scheduledEndAt: true,
+      actualStartedAt: true,
+      actualEndedAt: true,
+      timezone: true,
+      attendances: {
+        select: {
+          enrollmentId: true,
+          status: true,
+        },
+      },
+    },
+    orderBy: { scheduledStartAt: 'asc' },
+  });
+}
+
 export async function upsertFeePlanTx(params: {
   ownerTutorId: string;
   actorUserId: string;

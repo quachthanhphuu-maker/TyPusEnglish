@@ -149,6 +149,65 @@ export async function findAiDraftById(draftId: string) {
   });
 }
 
+export async function updateAiDraftPayload(
+  draftId: string,
+  data: {
+    payload: Prisma.InputJsonValue;
+    title?: string;
+    subjectCode?:
+      | 'ENGLISH'
+      | 'MATH'
+      | 'PHYSICS'
+      | 'CHEMISTRY'
+      | 'LITERATURE'
+      | 'SCIENCE'
+      | 'OTHER';
+    providerName?: string;
+    addPromptTokens?: number;
+    addCompletionTokens?: number;
+    addEstimatedCostUsdCents?: number;
+    addPiiScrubbedCount?: number;
+  },
+) {
+  const existing = await prisma.aiDraftRecord.findUnique({
+    where: { id: draftId },
+    select: {
+      promptTokens: true,
+      completionTokens: true,
+      estimatedCostUsdCents: true,
+      piiScrubbedCount: true,
+    },
+  });
+
+  return prisma.aiDraftRecord.update({
+    where: { id: draftId },
+    data: {
+      payload: data.payload,
+      ...(data.title !== undefined ? { title: data.title } : {}),
+      ...(data.subjectCode !== undefined ? { subjectCode: data.subjectCode } : {}),
+      ...(data.providerName !== undefined
+        ? { providerName: data.providerName }
+        : {}),
+      ...(existing &&
+      (data.addPromptTokens ||
+        data.addCompletionTokens ||
+        data.addEstimatedCostUsdCents ||
+        data.addPiiScrubbedCount)
+        ? {
+            promptTokens: existing.promptTokens + (data.addPromptTokens ?? 0),
+            completionTokens:
+              existing.completionTokens + (data.addCompletionTokens ?? 0),
+            estimatedCostUsdCents:
+              existing.estimatedCostUsdCents +
+              (data.addEstimatedCostUsdCents ?? 0),
+            piiScrubbedCount:
+              existing.piiScrubbedCount + (data.addPiiScrubbedCount ?? 0),
+          }
+        : {}),
+    },
+  });
+}
+
 export async function discardAiDraftRecord(draftId: string, actorUserId: string) {
   const now = new Date();
   return prisma.$transaction(async (tx) => {

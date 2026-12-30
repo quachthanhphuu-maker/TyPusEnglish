@@ -7,6 +7,8 @@ import type {
   CreateTuitionInquiryInput,
   FeePlanDTO,
   GenerateCompletedLessonChargesInput,
+  GetMonthlyTuitionSettlementPreviewInput,
+  MonthlySettlementPreviewDTO,
   RecordTutorPaymentInput,
   ResolveTuitionInquiryInput,
   ReverseTuitionPaymentInput,
@@ -61,6 +63,21 @@ export async function generateCompletedLessonChargesAction(
   try {
     const actor = await requireTutorActor();
     const data = await tuitionService.generateCompletedLessonCharges(
+      actor,
+      input,
+    );
+    return { success: true, data };
+  } catch (error) {
+    return toTuitionActionFailure(error);
+  }
+}
+
+export async function getMonthlyTuitionSettlementPreviewAction(
+  input: GetMonthlyTuitionSettlementPreviewInput,
+): Promise<TuitionActionResult<MonthlySettlementPreviewDTO>> {
+  try {
+    const actor = await requireTutorActor();
+    const data = await tuitionService.getMonthlyTuitionSettlementPreview(
       actor,
       input,
     );

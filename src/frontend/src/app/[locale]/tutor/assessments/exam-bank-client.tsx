@@ -9,8 +9,10 @@ import {
   ClipboardPlus,
   Copy,
   Edit2,
+  FileDown,
   FileQuestion,
   Plus,
+  Printer,
   Search,
   X,
 } from 'lucide-react';
@@ -37,6 +39,7 @@ interface ExamBankClientProps {
 export function ExamBankClient({ locale, initialExams }: ExamBankClientProps) {
   const t = useTranslations('assessments');
   const tExams = useTranslations('assessments.exams');
+  const tPrint = useTranslations('assessments.printPaper');
   const tClasses = useTranslations('classes');
   const tZalo = useTranslations('zalo');
 
@@ -294,6 +297,25 @@ export function ExamBankClient({ locale, initialExams }: ExamBankClientProps) {
                 </Link>
 
                 <div className="flex items-center gap-1">
+                  <Link
+                    href={`/${locale}/tutor/exams/${exam.id}/print`}
+                    aria-label={tPrint('openPrintLink')}
+                    title={tPrint('openPrintLink')}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#243244] bg-[#0B131E] px-2 py-1 text-[11px] font-semibold text-slate-200 hover:border-sky-500/40 hover:text-white"
+                  >
+                    <Printer className="h-3 w-3 text-sky-300" aria-hidden="true" />
+                    <span>{tPrint('openPrintLink')}</span>
+                  </Link>
+                  <a
+                    href={`/api/v1/assessments/exams/${encodeURIComponent(exam.id)}/docx?examCode=ORIGINAL&includeAnswers=true&includeExplanations=false&locale=${locale}`}
+                    download
+                    aria-label={tPrint('downloadDocxBtn')}
+                    title={tPrint('downloadDocxBtn')}
+                    className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2 py-1 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/20"
+                  >
+                    <FileDown className="h-3 w-3" aria-hidden="true" />
+                    <span>.docx</span>
+                  </a>
                   <Link
                     href={`/${locale}/tutor/assessments/${exam.id}`}
                     aria-label={t('common.edit')}

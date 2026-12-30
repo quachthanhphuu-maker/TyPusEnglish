@@ -192,6 +192,10 @@ export interface QuestionAuthorMetadata {
   readingSubItems?: ReadingSubItemAuthor[];
   // FLASHCARD (04-017)
   flashcardItems?: FlashcardItemDTO[];
+  // Printable Exam Paper & LaTeX display metadata (non-answer fields only)
+  sectionTitle?: string | null;
+  difficulty?: string | null;
+  latexExpression?: string | null;
 }
 
 export interface QuestionStudentRedactedMetadata {

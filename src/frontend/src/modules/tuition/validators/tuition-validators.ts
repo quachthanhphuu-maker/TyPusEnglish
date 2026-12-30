@@ -74,6 +74,15 @@ export const GenerateCompletedLessonChargesSchema = z.object({
   enrollmentIds: z.array(z.string().trim().min(1)).optional(),
 });
 
+export const GetMonthlyTuitionSettlementPreviewSchema = z.object({
+  month: z.string().trim().regex(YYYY_MM_RE, 'INVALID_BILLING_MONTH'),
+  classId: z
+    .string()
+    .trim()
+    .optional()
+    .transform((v) => (v && v.length > 0 ? v : undefined)),
+});
+
 export const AdjustTuitionChargeSchema = z.object({
   newAmountDueMinor: z
     .number()

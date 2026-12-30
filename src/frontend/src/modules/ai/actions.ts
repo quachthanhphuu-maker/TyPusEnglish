@@ -16,6 +16,11 @@ import type {
   UpdateTutorEntitlementCapInput,
   UpsertClassAiPolicyInput,
 } from './contracts/ai-contract';
+import type {
+  GenerateExamPaperInput,
+  RegenerateSingleQuestionInput,
+  SaveAiExamDraftInput,
+} from './contracts/exam-paper-schema';
 import { toAiActionFailure } from './lib/errors';
 import {
   requireStudentActor,
@@ -28,6 +33,9 @@ import {
   generateAiProgressInsight,
   generateAiTeachingToolDraft,
   generateAiWritingEvaluation,
+  generateStructuredExamPaperDraft,
+  regenerateSingleExamQuestion,
+  updateAiExamDraft,
   updateTutorEntitlementCap,
 } from './services/ai-authoring-service';
 import {
@@ -62,6 +70,47 @@ export async function generateAiExamDraftAction(
   try {
     const actor = await requireTutorActor();
     const data = await generateAiExamDraft(actor, input);
+    safeRevalidatePath('/tutor/ai');
+    return { success: true, data };
+  } catch (error) {
+    return toAiActionFailure(error);
+  }
+}
+
+export async function generateExamPaperDraftAction(
+  input: GenerateExamPaperInput,
+): Promise<AiActionResult<AiDraftRecordDTO>> {
+  try {
+    const actor = await requireTutorActor();
+    const data = await generateStructuredExamPaperDraft(actor, input);
+    safeRevalidatePath('/tutor/ai');
+    return { success: true, data };
+  } catch (error) {
+    return toAiActionFailure(error);
+  }
+}
+
+export async function saveAiExamDraftAction(
+  draftId: string,
+  input: SaveAiExamDraftInput,
+): Promise<AiActionResult<AiDraftRecordDTO>> {
+  try {
+    const actor = await requireTutorActor();
+    const data = await updateAiExamDraft(actor, draftId, input);
+    safeRevalidatePath('/tutor/ai');
+    return { success: true, data };
+  } catch (error) {
+    return toAiActionFailure(error);
+  }
+}
+
+export async function regenerateSingleQuestionAction(
+  draftId: string,
+  input: RegenerateSingleQuestionInput,
+): Promise<AiActionResult<AiDraftRecordDTO>> {
+  try {
+    const actor = await requireTutorActor();
+    const data = await regenerateSingleExamQuestion(actor, draftId, input);
     safeRevalidatePath('/tutor/ai');
     return { success: true, data };
   } catch (error) {

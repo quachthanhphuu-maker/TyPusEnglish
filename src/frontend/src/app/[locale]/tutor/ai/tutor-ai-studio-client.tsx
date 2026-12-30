@@ -16,20 +16,16 @@ import {
   X,
 } from 'lucide-react';
 import {
-  AI_DIFFICULTY_ADJUSTMENTS,
   AI_REVIEW_STATUSES,
-  type AiDifficultyAdjustment,
   type AiDraftKind,
   type AiDraftRecordDTO,
   type AiErrorCode,
   type ClassAiPolicyDTO,
   type TutorEntitlementDTO,
 } from '@/modules/ai/contracts/ai-contract';
-import type { QuestionType } from '@/modules/assessments/contracts/assessment-contract';
 import {
   commitReviewedAiDraftAction,
   discardAiDraftAction,
-  generateAiExamDraftAction,
   generateAiProgressInsightAction,
   generateAiTeachingToolDraftAction,
   generateAiWritingEvaluationAction,
@@ -38,18 +34,7 @@ import {
 } from '@/modules/ai/actions';
 import type { TutorEnrollmentOption } from '../parents/tutor-parents-client';
 import { KNOWN_AI_ERRORS, formatUsdCents } from './_components/ai-utils';
-
-const EXAM_QUESTION_TYPES: QuestionType[] = [
-  'MCQ_SINGLE',
-  'MCQ_MULTIPLE',
-  'FILL_BLANK',
-  'MATCHING',
-  'ORDERING',
-  'READING_COMPREHENSION',
-  'LISTENING',
-  'SPEAKING',
-  'WRITING',
-];
+import { AiExamPaperWorkbench } from './_components/ai-exam-paper-workbench';
 
 const TEACHING_TOOL_KINDS = [
   'FLASHCARD_DECK',
@@ -72,10 +57,10 @@ interface TutorAiStudioClientProps {
 }
 
 export function TutorAiStudioClient({
+  locale,
   initialEntitlement,
   initialDrafts,
   initialPolicies,
-  materials,
   enrollments,
 }: TutorAiStudioClientProps) {
   const t = useTranslations('ai');
@@ -91,27 +76,15 @@ export function TutorAiStudioClient({
   const [policies, setPolicies] =
     React.useState<ClassAiPolicyDTO[]>(initialPolicies);
 
-  // Exam generator state
-  const [examSource, setExamSource] = React.useState<
-    'TOPIC' | 'MATERIAL' | 'PASSAGE' | 'MISTAKES'
-  >('TOPIC');
-  const [examTitle, setExamTitle] = React.useState('');
-  const [examTopic, setExamTopic] = React.useState('');
-  const [examPassage, setExamPassage] = React.useState('');
-  const [examMaterialId, setExamMaterialId] = React.useState(
-    materials[0]?.id ?? '',
-  );
-  const [examStudentId, setExamStudentId] = React.useState(
-    enrollments[0]?.enrollmentId ?? '',
-  );
-  const [selectedQTypes, setSelectedQTypes] = React.useState<QuestionType[]>([
-    'MCQ_SINGLE',
-    'FILL_BLANK',
-  ]);
-  const [questionCount, setQuestionCount] = React.useState(10);
-  const [difficulty, setDifficulty] =
-    React.useState<AiDifficultyAdjustment>('SAME');
-  const [variantCount, setVariantCount] = React.useState(1);
+  // Active exam paper draft displayed immediately inside the Exam Workbench
+  const [selectedExamDraft, setSelectedExamDraft] =
+    React.useState<AiDraftRecordDTO | null>(
+      () =>
+        initialDrafts.find(
+          (d) =>
+            d.payload.kind === 'EXAM_QUESTIONS' && Boolean(d.payload.examPaper),
+        ) ?? null,
+    );
 
   // Teaching tools state
   const [toolKind, setToolKind] =
@@ -174,40 +147,6 @@ export function TutorAiStudioClient({
     }
     setEntitlement(res.data);
     setNotice(tSt('capSavedSuccess'));
-  };
-
-  const toggleQType = (qt: QuestionType) => {
-    setSelectedQTypes((prev) =>
-      prev.includes(qt) ? prev.filter((x) => x !== qt) : [...prev, qt],
-    );
-  };
-
-  const handleGenerateExam = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (selectedQTypes.length === 0) return;
-    setBusy(true);
-    setErrorMsg(null);
-    const res = await generateAiExamDraftAction({
-      title: examTitle.trim(),
-      topic: examSource === 'TOPIC' ? examTopic.trim() : undefined,
-      sourcePassage:
-        examSource === 'PASSAGE' ? examPassage.trim() || null : null,
-      sourceMaterialId:
-        examSource === 'MATERIAL' ? examMaterialId || null : null,
-      fromStudentMistakesProfileId:
-        examSource === 'MISTAKES' ? examStudentId || null : null,
-      questionTypes: selectedQTypes,
-      questionCount: Number(questionCount),
-      difficulty,
-      variantCount: Number(variantCount),
-    });
-    setBusy(false);
-    if (!res.success) {
-      setErrorMsg(mapErr(res.errorCode));
-      return;
-    }
-    setDrafts((prev) => [res.data, ...prev]);
-    setTab('REVIEW');
   };
 
   const handleGenerateTool = async (e: React.FormEvent) => {
@@ -457,200 +396,25 @@ export function TutorAiStudioClient({
         ))}
       </div>
 
-      {/* TAB 1: Exam Generator */}
+      {/* TAB 1: Exam Generator (MOET Presets + Readable Exam Paper Workbench) */}
       {tab === 'EXAM' && (
-        <form
-          onSubmit={handleGenerateExam}
-          className="rounded-2xl border border-[#1E293B] bg-[#131E2B] p-5 space-y-4"
-        >
-          <div className="flex flex-wrap gap-2">
-            {(
-              [
-                ['TOPIC', tSt('exam.sourceTopic')],
-                ['MATERIAL', tSt('exam.sourceMaterial')],
-                ['PASSAGE', tSt('exam.sourcePassage')],
-                ['MISTAKES', tSt('exam.sourceMistakes')],
-              ] as const
-            ).map(([src, label]) => (
-              <button
-                key={src}
-                type="button"
-                onClick={() => setExamSource(src)}
-                className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${
-                  examSource === src
-                    ? 'border-sky-500 bg-sky-500/15 text-sky-300'
-                    : 'border-[#243244] bg-[#0B131E] text-slate-300'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-
-          <div className="grid gap-3 md:grid-cols-2">
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-300 mb-1">
-                {tSt('exam.titleLabel')}
-              </label>
-              <input
-                type="text"
-                required
-                value={examTitle}
-                onChange={(e) => setExamTitle(e.target.value)}
-                className="h-9 w-full rounded-xl border border-[#243244] bg-[#0B131E] px-3 text-xs text-white"
-              />
-            </div>
-
-            {examSource === 'TOPIC' && (
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-300 mb-1">
-                  {tSt('exam.topicLabel')}
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={examTopic}
-                  onChange={(e) => setExamTopic(e.target.value)}
-                  className="h-9 w-full rounded-xl border border-[#243244] bg-[#0B131E] px-3 text-xs text-white"
-                />
-              </div>
-            )}
-
-            {examSource === 'MATERIAL' && (
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-300 mb-1">
-                  {tSt('exam.materialLabel')}
-                </label>
-                <select
-                  value={examMaterialId}
-                  onChange={(e) => setExamMaterialId(e.target.value)}
-                  className="h-9 w-full rounded-xl border border-[#243244] bg-[#0B131E] px-3 text-xs text-white"
-                >
-                  {materials.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.title}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            {examSource === 'MISTAKES' && (
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-300 mb-1">
-                  {tSt('exam.studentLabel')}
-                </label>
-                <select
-                  value={examStudentId}
-                  onChange={(e) => setExamStudentId(e.target.value)}
-                  className="h-9 w-full rounded-xl border border-[#243244] bg-[#0B131E] px-3 text-xs text-white"
-                >
-                  {enrollments.map((enr) => (
-                    <option key={enr.enrollmentId} value={enr.enrollmentId}>
-                      {enr.studentName} — {enr.className}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-          </div>
-
-          {examSource === 'PASSAGE' && (
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-300 mb-1">
-                {tSt('exam.passageLabel')}
-              </label>
-              <textarea
-                rows={4}
-                required
-                value={examPassage}
-                onChange={(e) => setExamPassage(e.target.value)}
-                className="w-full rounded-xl border border-[#243244] bg-[#0B131E] p-3 text-xs text-white"
-              />
-            </div>
-          )}
-
-          <div>
-            <p className="text-[11px] font-semibold text-slate-300 mb-2">
-              {tSt('exam.questionTypesLabel')}
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {EXAM_QUESTION_TYPES.map((qt) => {
-                const active = selectedQTypes.includes(qt);
-                return (
-                  <button
-                    key={qt}
-                    type="button"
-                    onClick={() => toggleQType(qt)}
-                    className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${
-                      active
-                        ? 'border-emerald-500 bg-emerald-500/15 text-emerald-300'
-                        : 'border-[#243244] bg-[#0B131E] text-slate-400'
-                    }`}
-                  >
-                    {qt}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-3">
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-300 mb-1">
-                {tSt('exam.countLabel')}
-              </label>
-              <input
-                type="number"
-                min={1}
-                max={25}
-                value={questionCount}
-                onChange={(e) => setQuestionCount(Number(e.target.value))}
-                className="h-9 w-full rounded-xl border border-[#243244] bg-[#0B131E] px-3 text-xs text-white"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-300 mb-1">
-                {tSt('exam.difficultyLabel')}
-              </label>
-              <select
-                value={difficulty}
-                onChange={(e) =>
-                  setDifficulty(e.target.value as AiDifficultyAdjustment)
-                }
-                className="h-9 w-full rounded-xl border border-[#243244] bg-[#0B131E] px-3 text-xs text-white"
-              >
-                {AI_DIFFICULTY_ADJUSTMENTS.map((d) => (
-                  <option key={d} value={d}>
-                    {d}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-300 mb-1">
-                {tSt('exam.variantsLabel')}
-              </label>
-              <input
-                type="number"
-                min={1}
-                max={3}
-                value={variantCount}
-                onChange={(e) => setVariantCount(Number(e.target.value))}
-                className="h-9 w-full rounded-xl border border-[#243244] bg-[#0B131E] px-3 text-xs text-white"
-              />
-            </div>
-          </div>
-
-          <button
-            type="submit"
-            disabled={busy}
-            className="inline-flex h-10 items-center gap-2 rounded-xl bg-sky-500 px-5 text-xs font-bold text-slate-950 hover:bg-sky-400 disabled:opacity-50"
-          >
-            <Sparkles className="h-4 w-4" />
-            <span>{busy ? t('common.generating') : t('common.generate')}</span>
-          </button>
-        </form>
+        <AiExamPaperWorkbench
+          locale={locale}
+          selectedDraft={selectedExamDraft}
+          onDraftCreated={(draft) => {
+            setDrafts((prev) => [
+              draft,
+              ...prev.filter((d) => d.id !== draft.id),
+            ]);
+            setSelectedExamDraft(draft);
+          }}
+          onDraftUpdated={(draft) => {
+            setDrafts((prev) =>
+              prev.map((d) => (d.id === draft.id ? draft : d)),
+            );
+            setSelectedExamDraft(draft);
+          }}
+        />
       )}
 
       {/* TAB 2: Teaching Tools */}
@@ -942,6 +706,24 @@ export function TutorAiStudioClient({
 
                   {dr.reviewStatus === 'DRAFT_PENDING_REVIEW' && (
                     <div className="flex flex-wrap items-center gap-2 pt-2">
+                      {dr.payload.kind === 'EXAM_QUESTIONS' &&
+                        dr.payload.examPaper && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedExamDraft(dr);
+                              setTab('EXAM');
+                            }}
+                            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-sky-500/40 bg-sky-500/15 px-3.5 text-xs font-semibold text-sky-200 hover:bg-sky-500/25"
+                          >
+                            <BookOpen className="h-3.5 w-3.5" />
+                            <span>
+                              {locale === 'vi'
+                                ? 'Mở xem & sửa đề'
+                                : 'Open Exam Preview & Editor'}
+                            </span>
+                          </button>
+                        )}
                       <button
                         type="button"
                         disabled={busy}

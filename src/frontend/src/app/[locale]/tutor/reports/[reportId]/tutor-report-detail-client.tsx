@@ -14,6 +14,7 @@ import {
   Save,
   Send,
   ShieldAlert,
+  Sparkles,
   X,
 } from 'lucide-react';
 import type {
@@ -32,6 +33,7 @@ import {
   formatDateTime,
   formatShortDate,
 } from '../../analytics/_components/analytics-charts';
+import { ZaloReportCard } from '../_components/zalo-report-card';
 
 export function TutorReportNotFound({ locale }: { locale: 'vi' | 'en' }) {
   const tDet = useTranslations('reports.detail');
@@ -62,6 +64,7 @@ export function TutorReportDetailClient({
 }) {
   const t = useTranslations('reports');
   const tDet = useTranslations('reports.detail');
+  const tZaloCard = useTranslations('reports.zaloCard');
 
   const [detail, setDetail] = React.useState<ReportDetailDTO>(initialDetail);
   const [strengths, setStrengths] = React.useState(initialDetail.strengths ?? '');
@@ -571,6 +574,39 @@ export function TutorReportDetailClient({
           </section>
         </div>
       </div>
+
+      {/* 1-Click Zalo Learning Report Card */}
+      <section className="rounded-2xl border border-[#1E293B] bg-[#131E2B] p-5 sm:p-6 space-y-4 print:hidden">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1E293B] pb-3">
+          <div>
+            <h2 className="flex items-center gap-2 text-base font-bold text-white">
+              <Sparkles className="h-4 w-4 text-sky-400" aria-hidden="true" />
+              <span>{tZaloCard('sectionTitle')}</span>
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-400">
+              {tZaloCard('sectionSubtitle')}
+            </p>
+          </div>
+        </div>
+
+        <ZaloReportCard
+          locale={locale}
+          data={{
+            studentName: detail.studentName,
+            className: detail.className,
+            periodLabel: `${t(`periodTypes.${detail.periodType}`)} (${formatShortDate(detail.periodStart, locale)} – ${formatShortDate(detail.periodEnd, locale)})`,
+            attendanceRatePercent: metrics.attendance.attendanceRatePercent,
+            averageScorePercent: metrics.grades.averageScorePercent,
+            homeworkCompletionRatePercent: metrics.homework.completionRatePercent,
+            tutorComments,
+            strengths: strengths.trim() || null,
+            nextGoals: nextGoalsText
+              .split('\n')
+              .map((line) => line.trim())
+              .filter(Boolean),
+          }}
+        />
+      </section>
 
       {/* Publish Snapshot Modal */}
       {publishModalOpen && (

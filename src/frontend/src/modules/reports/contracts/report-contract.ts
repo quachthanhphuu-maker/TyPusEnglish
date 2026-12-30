@@ -450,3 +450,28 @@ export interface UpdatePeriodicReportDraftInput {
 export interface PublishPeriodicReportInput {
   shareWithLinkedStudent?: boolean; // default true when student has linked User account
 }
+
+export interface GenerateZaloReportDraftInput {
+  enrollmentId: string;
+  periodType: 'WEEKLY' | 'MONTHLY';
+  periodStart: string;
+  periodEnd: string;
+  locale: 'vi' | 'en';
+}
+
+export interface ZaloReportCardDraftDTO {
+  enrollmentId: string;
+  studentName: string;
+  className: string;
+  subjectCode: SubjectCode;
+  periodLabel: string;
+  attendanceRatePercent: number;
+  completedSessionsCount: number;
+  averageScorePercent: number | null;
+  homeworkCompletionPercent: number;
+  narrativeText: string;
+  strengths: string[];
+  areasForImprovement: string[];
+  nextGoals: string[];
+  providerName: 'gemini-live' | 'deterministic-structured';
+}

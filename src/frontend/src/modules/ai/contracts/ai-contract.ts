@@ -208,7 +208,11 @@ export interface AiProgressInsightPayloadDTO {
 }
 
 export type AiDraftPayloadUnion =
-  | { kind: 'EXAM_QUESTIONS'; variants: AiExamVariantPayloadDTO[] }
+  | {
+      kind: 'EXAM_QUESTIONS';
+      variants: AiExamVariantPayloadDTO[];
+      examPaper?: import('./exam-paper-schema').ExamPaperDTO;
+    }
   | { kind: 'FLASHCARD_DECK'; deck: AiFlashcardPayloadDTO }
   | { kind: 'PRINTABLE_WORKSHEET'; worksheet: AiWorksheetPayloadDTO }
   | { kind: 'LESSON_PLAN'; lessonPlan: AiLessonPlanPayloadDTO }

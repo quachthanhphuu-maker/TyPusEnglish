@@ -297,6 +297,41 @@ export interface GenerateCompletedLessonChargesInput {
   enrollmentIds?: string[]; // omit = all active enrollments in class
 }
 
+export interface GetMonthlyTuitionSettlementPreviewInput {
+  month: string; // YYYY-MM
+  classId?: string;
+}
+
+export interface MonthlySettlementSessionDateItemDTO {
+  lessonId: string;
+  date: string; // YYYY-MM-DD
+  status: string;
+  billable: boolean;
+}
+
+export interface MonthlySettlementStudentPreviewDTO {
+  enrollmentId: string;
+  studentName: string;
+  classId: string;
+  className: string;
+  feePlanId: string;
+  billingModel: FeeBillingModel;
+  rateMinor: number;
+  currency: TuitionCurrencyCode;
+  billableSessionsCount: number;
+  excusedSessionsCount: number;
+  unexcusedSessionsCount: number;
+  estimatedTotalMinor: number;
+  sessionDates: MonthlySettlementSessionDateItemDTO[];
+  existingChargeId: string | null;
+  existingChargeStatus: TuitionChargeStatus | null;
+}
+
+export interface MonthlySettlementPreviewDTO {
+  month: string; // YYYY-MM
+  items: MonthlySettlementStudentPreviewDTO[];
+}
+
 export interface AdjustTuitionChargeInput {
   newAmountDueMinor: number;
   reason: string;

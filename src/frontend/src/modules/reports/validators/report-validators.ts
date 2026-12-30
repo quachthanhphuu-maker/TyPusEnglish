@@ -105,6 +105,40 @@ export const PublishPeriodicReportSchema = z.object({
   shareWithLinkedStudent: z.boolean().optional(),
 });
 
+export const GenerateZaloReportDraftSchema = z
+  .object({
+    enrollmentId: z.string().trim().min(1, 'ENROLLMENT_ID_REQUIRED'),
+    periodType: z.enum(['WEEKLY', 'MONTHLY']),
+    periodStart: z.string().trim().min(1, 'PERIOD_START_REQUIRED'),
+    periodEnd: z.string().trim().min(1, 'PERIOD_END_REQUIRED'),
+    locale: z.enum(['vi', 'en']),
+  })
+  .superRefine((data, ctx) => {
+    const start = parseIsoOrDateOnly(data.periodStart, false);
+    const end = parseIsoOrDateOnly(data.periodEnd, true);
+    if (!start) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['periodStart'],
+        message: 'INVALID_PERIOD_START',
+      });
+    }
+    if (!end) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['periodEnd'],
+        message: 'INVALID_PERIOD_END',
+      });
+    }
+    if (start && end && end.getTime() < start.getTime()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['periodEnd'],
+        message: 'PERIOD_END_BEFORE_START',
+      });
+    }
+  });
+
 export function parseReportPeriodBounds(
   periodStartStr: string,
   periodEndStr: string,

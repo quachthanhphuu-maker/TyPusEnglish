@@ -52,6 +52,7 @@ import {
   VietQrGreetingCard,
   type VietQrCardPrefill,
 } from './_components/vietqr-greeting-card';
+import { MonthlySettlementPanel } from './_components/monthly-settlement-panel';
 import {
   VnBankLogo,
   VnBankPicker,
@@ -70,7 +71,13 @@ interface TutorTuitionClientProps {
   fixedClassName?: string;
 }
 
-type TuitionTab = 'BILLING' | 'PLANS' | 'BANK' | 'ANALYTICS' | 'QR_CARD';
+type TuitionTab =
+  | 'BILLING'
+  | 'SETTLEMENT'
+  | 'PLANS'
+  | 'BANK'
+  | 'ANALYTICS'
+  | 'QR_CARD';
 
 const CHARGE_BADGE_MAP: Record<string, string> = {
   UNPAID: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
@@ -495,6 +502,7 @@ export function TutorTuitionClient({
         {(
           [
             ['BILLING', tHub('tabBilling', { count: filteredCharges.length })],
+            ['SETTLEMENT', t('settlement.tabLabel')],
             ['PLANS', tHub('tabFeePlans', { count: feePlans.length })],
             ['BANK', tHub('tabBank', { count: bankAccounts.length })],
             ['QR_CARD', t('qrCard.tabLabel')],
@@ -877,6 +885,33 @@ export function TutorTuitionClient({
             })}
           </div>
         </section>
+      )}
+
+      {/* TAB 1B: 1-Click Monthly Settlement */}
+      {tab === 'SETTLEMENT' && (
+        <div className="space-y-6">
+          <MonthlySettlementPanel
+            locale={locale}
+            classes={classes}
+            fixedClassId={fixedClassId}
+            onChargesGenerated={(created) =>
+              setCharges((prev) => [...created, ...prev])
+            }
+            onCreateQrCard={(prefill) => {
+              setQrCardPrefill(prefill);
+            }}
+          />
+          {qrCardPrefill && (
+            <div className="border-t border-[#1E293B] pt-6">
+              <VietQrGreetingCard
+                bankAccounts={bankAccounts}
+                locale={locale}
+                onGoToBankTab={() => setTab('BANK')}
+                prefill={qrCardPrefill}
+              />
+            </div>
+          )}
+        </div>
       )}
 
       {/* TAB 4: Revenue & Growth Analytics (08-034..040) */}

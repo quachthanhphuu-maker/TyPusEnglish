@@ -598,14 +598,15 @@ vi.mock('@/modules/accounts/auth', () => ({
 }));
 
 import {
+  archivePeriodicReportAction,
   createLearningGoalAction,
   createPeriodicReportAction,
   deleteLearningGoalAction,
+  generateZaloReportDraftAction,
   markStudentReportOpenedAction,
   publishPeriodicReportAction,
   updateLearningGoalAction,
   updatePeriodicReportDraftAction,
-  archivePeriodicReportAction,
 } from '../actions';
 import {
   getClassAnalyticsDetailQuery,
@@ -1414,5 +1415,129 @@ describe('Module 06 — Learning Analytics, Goals, Streaks & Periodic Reports', 
       { params: { classId: 'cls_1' } },
     );
     expect(removedResp.status).toBe(403);
+  });
+
+  it('6. generates Zalo AI report card draft (vi/en, deterministic fallback & Gemini live) with strict Tutor RBAC and zero PrivateLessonNote leakage', async () => {
+    delete process.env.GEMINI_API_KEY;
+    const periodInput = {
+      enrollmentId: 'enr_a',
+      periodType: 'MONTHLY' as const,
+      periodStart: daysAgo(30).toISOString(),
+      periodEnd: new Date().toISOString(),
+      locale: 'vi' as const,
+    };
+
+    // Denied: unauthenticated, student, parent, and cross-tutor tutorB
+    currentActor = null;
+    expect(await generateZaloReportDraftAction(periodInput)).toEqual({
+      success: false,
+      errorCode: 'UNAUTHENTICATED',
+    });
+
+    currentActor = studentA;
+    expect(await generateZaloReportDraftAction(periodInput)).toEqual({
+      success: false,
+      errorCode: 'FORBIDDEN',
+    });
+
+    currentActor = parentUser;
+    expect(await generateZaloReportDraftAction(periodInput)).toEqual({
+      success: false,
+      errorCode: 'FORBIDDEN',
+    });
+
+    currentActor = tutorB;
+    expect(await generateZaloReportDraftAction(periodInput)).toEqual({
+      success: false,
+      errorCode: 'FORBIDDEN',
+    });
+
+    // Allowed: owning tutorA generates Vietnamese Zalo report card draft (deterministic fallback)
+    currentActor = tutorA;
+    const viRes = await generateZaloReportDraftAction(periodInput);
+    expect(viRes.success).toBe(true);
+    if (!viRes.success) throw new Error('Expected vi Zalo report draft');
+
+    expect(viRes.data.providerName).toBe('deterministic-structured');
+    expect(viRes.data.enrollmentId).toBe('enr_a');
+    expect(viRes.data.studentName).toBe('Minh Khôi');
+    expect(viRes.data.className).toBe('IELTS Intensive');
+    expect(viRes.data.subjectCode).toBe('ENGLISH');
+    expect(viRes.data.completedSessionsCount).toBe(3);
+    expect(viRes.data.attendanceRatePercent).toBe(100);
+    expect(viRes.data.narrativeText).toContain('Quý Phụ huynh');
+    expect(viRes.data.strengths.length).toBeGreaterThan(0);
+    expect(viRes.data.areasForImprovement.length).toBeGreaterThan(0);
+    expect(viRes.data.nextGoals.length).toBeGreaterThan(0);
+
+    const serializedVi = JSON.stringify(viRes.data);
+    expect(serializedVi).not.toContain('SECRET_PRIVATE_NOTE');
+    expect(serializedVi).not.toContain('UNPUBLISHED_SECRET_FEEDBACK');
+
+    // Allowed: English locale deterministic draft
+    const enRes = await generateZaloReportDraftAction({
+      ...periodInput,
+      locale: 'en',
+    });
+    expect(enRes.success).toBe(true);
+    if (enRes.success) {
+      expect(enRes.data.narrativeText).toContain('Dear Parent');
+      expect(enRes.data.providerName).toBe('deterministic-structured');
+    }
+
+    // Live Gemini path with PII redaction verification
+    vi.stubEnv('GEMINI_API_KEY', 'test-live-gemini-key');
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    {
+                      text: JSON.stringify({
+                        executiveSummary: 'Chuyên cần 100%, tiến bộ tốt.',
+                        parentReportDraftNarrative:
+                          'Dạ gia sư xin gửi Quý Phụ huynh báo cáo tháng này: con đi học đầy đủ 100% số buổi và tiếp thu bài nghe rất nhanh. Mong gia đình tiếp tục khích lệ con ôn từ vựng 10 phút mỗi tối ạ.',
+                        strengths: ['Phản xạ nghe hiểu tốt và đi học đúng giờ'],
+                        weaknesses: ['Cần mở rộng thêm vốn từ học thuật khi nói'],
+                        recommendedNextGoals: ['Luyện nói 3 chủ đề IELTS Part 1 mỗi tuần'],
+                      }),
+                    },
+                  ],
+                },
+              },
+            ],
+            usageMetadata: {
+              promptTokenCount: 180,
+              candidatesTokenCount: 140,
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+
+    try {
+      const liveRes = await generateZaloReportDraftAction(periodInput);
+      expect(liveRes.success).toBe(true);
+      if (!liveRes.success) throw new Error('Expected live Gemini Zalo draft');
+      expect(liveRes.data.providerName).toBe('gemini-live');
+      expect(liveRes.data.narrativeText).toContain('Quý Phụ huynh');
+      expect(liveRes.data.strengths).toEqual([
+        'Phản xạ nghe hiểu tốt và đi học đúng giờ',
+      ]);
+
+      // Outbound LLM payload must never leak student fullName or PrivateLessonNote
+      const outboundInit = fetchSpy.mock.calls[0]?.[1];
+      const outboundBody = String(outboundInit?.body ?? '');
+      expect(outboundBody).not.toContain('Minh Khôi');
+      expect(outboundBody).not.toContain('SECRET_PRIVATE_NOTE');
+      expect(outboundBody).not.toContain('UNPUBLISHED_SECRET_FEEDBACK');
+    } finally {
+      fetchSpy.mockRestore();
+      vi.unstubAllEnvs();
+    }
   });
 });

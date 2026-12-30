@@ -517,6 +517,7 @@ import {
   createManualChargeAction,
   createTuitionInquiryAction,
   generateCompletedLessonChargesAction,
+  getMonthlyTuitionSettlementPreviewAction,
   recordTutorPaymentAction,
   resolveTuitionInquiryAction,
   reverseTuitionPaymentAction,
@@ -525,6 +526,7 @@ import {
   upsertTutorBankAccountAction,
 } from '../actions';
 import {
+  getMonthlyTuitionSettlementPreviewQuery,
   getParentChildTuitionBundleQuery,
   getTutorFinanceAnalyticsQuery,
   listTutorFeePlansQuery,
@@ -1051,5 +1053,153 @@ describe('Module 08 — Tuition, Fee Plans, Append-Only Ledger, VietQR & Parent 
     expect(rawBytes[2]).toBe(0xbf);
     const csvText = new TextDecoder('utf-8').decode(rawBytes.slice(3));
     expect(csvText).toContain('\'=CMD(""calc"")');
+  });
+
+  it('Scenario 5: previews monthly tuition settlement from Attendance & absenceBillingPolicy with sorted sessionDates and strict Tutor RBAC', async () => {
+    const { state } = currentDb;
+
+    // Add an earlier lesson inserted out-of-order to verify ascending sessionDates sort
+    const earlyStart = new Date('2026-11-01T10:00:00.000Z');
+    const earlyEnd = new Date('2026-11-01T12:00:00.000Z');
+    state.lessons.set('les_0', {
+      id: 'les_0',
+      ownerTutorId: tutorA.id,
+      classId: 'cls_1',
+      occurrenceType: 'SINGLE',
+      status: 'COMPLETED',
+      scheduledStartAt: earlyStart,
+      scheduledEndAt: earlyEnd,
+      actualStartedAt: earlyStart,
+      actualEndedAt: earlyEnd,
+      timezone: 'Asia/Ho_Chi_Minh',
+    });
+    state.attendances.set('a0', {
+      id: 'a0',
+      lessonId: 'les_0',
+      enrollmentId: 'enr_1',
+      status: 'PRESENT',
+    });
+    state.attendances.set('b0', {
+      id: 'b0',
+      lessonId: 'les_0',
+      enrollmentId: 'enr_2',
+      status: 'EXCUSED',
+    });
+
+    // Denied: unauthenticated, student, parent
+    currentActor = null;
+    expect(
+      await getMonthlyTuitionSettlementPreviewAction({
+        month: '2026-11',
+        classId: 'cls_1',
+      }),
+    ).toEqual({ success: false, errorCode: 'UNAUTHENTICATED' });
+
+    currentActor = student1;
+    expect(
+      await getMonthlyTuitionSettlementPreviewAction({
+        month: '2026-11',
+        classId: 'cls_1',
+      }),
+    ).toEqual({ success: false, errorCode: 'FORBIDDEN' });
+
+    currentActor = parent1;
+    expect(
+      await getMonthlyTuitionSettlementPreviewAction({
+        month: '2026-11',
+        classId: 'cls_1',
+      }),
+    ).toEqual({ success: false, errorCode: 'FORBIDDEN' });
+
+    // Setup class default FeePlan (CHARGE_UNEXCUSED_ONLY, 200k) and student override on enr_2 (WAIVE_EXCUSED_AND_MAKEUP, 250k)
+    currentActor = tutorA;
+    const classPlan = await upsertFeePlanAction({
+      classId: 'cls_1',
+      billingModel: 'PER_SESSION',
+      currencyCode: 'VND',
+      unitRateMinor: 200_000,
+      absencePolicy: 'CHARGE_UNEXCUSED_ONLY',
+    });
+    expect(classPlan.success).toBe(true);
+
+    const overridePlan = await upsertFeePlanAction({
+      classId: 'cls_1',
+      enrollmentId: 'enr_2',
+      billingModel: 'PER_SESSION',
+      currencyCode: 'VND',
+      unitRateMinor: 250_000,
+      absencePolicy: 'WAIVE_EXCUSED_AND_MAKEUP',
+    });
+    expect(overridePlan.success).toBe(true);
+
+    // Denied: cross-tutor tutorB cannot preview tutorA's class
+    currentActor = tutorB;
+    expect(
+      await getMonthlyTuitionSettlementPreviewAction({
+        month: '2026-11',
+        classId: 'cls_1',
+      }),
+    ).toEqual({ success: false, errorCode: 'FORBIDDEN' });
+
+    const tutorBAll = await getMonthlyTuitionSettlementPreviewQuery({
+      month: '2026-11',
+    });
+    expect(tutorBAll.items).toHaveLength(0);
+
+    // Allowed: owning tutorA previews 2026-11 before charge generation
+    currentActor = tutorA;
+    const previewRes = await getMonthlyTuitionSettlementPreviewAction({
+      month: '2026-11',
+      classId: 'cls_1',
+    });
+    expect(previewRes.success).toBe(true);
+    if (!previewRes.success) throw new Error('Expected settlement preview');
+
+    expect(previewRes.data.month).toBe('2026-11');
+    expect(previewRes.data.items).toHaveLength(2);
+
+    const enr1Item = previewRes.data.items.find((i) => i.enrollmentId === 'enr_1')!;
+    expect(enr1Item.sessionDates.map((s) => s.date)).toEqual([
+      '2026-11-01',
+      '2026-11-05',
+      '2026-11-12',
+      '2026-11-19',
+    ]);
+    expect(enr1Item.billableSessionsCount).toBe(3); // 01 PRESENT, 05 PRESENT, 19 ABSENT unexcused
+    expect(enr1Item.excusedSessionsCount).toBe(1); // 12 EXCUSED
+    expect(enr1Item.unexcusedSessionsCount).toBe(1); // 19 ABSENT
+    expect(enr1Item.estimatedTotalMinor).toBe(600_000);
+    expect(enr1Item.sessionDates.map((s) => s.billable)).toEqual([
+      true,
+      true,
+      false,
+      true,
+    ]);
+    expect(enr1Item.existingChargeId).toBeNull();
+    expect(enr1Item.existingChargeStatus).toBeNull();
+
+    const enr2Item = previewRes.data.items.find((i) => i.enrollmentId === 'enr_2')!;
+    expect(enr2Item.billableSessionsCount).toBe(1); // only 05 PRESENT (01 & 12 EXCUSED, 19 ABSENT waived under WAIVE_EXCUSED_AND_MAKEUP)
+    expect(enr2Item.excusedSessionsCount).toBe(2);
+    expect(enr2Item.unexcusedSessionsCount).toBe(1);
+    expect(enr2Item.estimatedTotalMinor).toBe(250_000);
+
+    // After generating charges, existingChargeId and existingChargeStatus are populated while keeping statement breakdown
+    const generated = await generateCompletedLessonChargesAction({
+      classId: 'cls_1',
+      billingMonth: '2026-11',
+      dueDate: '2099-12-10',
+    });
+    expect(generated.success).toBe(true);
+
+    const afterPreview = await getMonthlyTuitionSettlementPreviewQuery({
+      month: '2026-11',
+      classId: 'cls_1',
+    });
+    const enr1After = afterPreview.items.find((i) => i.enrollmentId === 'enr_1')!;
+    expect(enr1After.existingChargeId).toBeTruthy();
+    expect(enr1After.existingChargeStatus).toBe('UNPAID');
+    expect(enr1After.billableSessionsCount).toBe(3);
+    expect(enr1After.estimatedTotalMinor).toBe(600_000);
   });
 });

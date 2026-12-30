@@ -2,9 +2,15 @@ import 'server-only';
 
 import { prisma } from '@/lib/db/prisma';
 import type {
+  AiProgressInsightPayloadDTO,
   AiSystemCostTelemetryBridgeDTO,
   PlanTier,
 } from './contracts/ai-contract';
+import { scrubPiiText } from './lib/pii-scrubber';
+import {
+  getAiProvider,
+  type ProgressInsightPrompt,
+} from './server/ai-provider';
 
 export async function getAiSystemCostTelemetryBridge(): Promise<AiSystemCostTelemetryBridgeDTO> {
   const now = new Date();
@@ -164,5 +170,46 @@ export async function getAiSystemCostTelemetryBridge(): Promise<AiSystemCostTele
     totalEstimatedCostUsdCents,
     totalPiiScrubbedEvents,
     byTutor,
+  };
+}
+
+export interface GenerateProgressInsightForReportBridgeInput
+  extends ProgressInsightPrompt {
+  redactNames?: string[];
+}
+
+export async function generateProgressInsightForReportBridge(
+  input: GenerateProgressInsightForReportBridgeInput,
+): Promise<{
+  insight: AiProgressInsightPayloadDTO;
+  providerName: 'gemini-live' | 'deterministic-structured';
+}> {
+  const namesToRedact = (input.redactNames ?? []).filter(Boolean);
+  const scrubbedSummaries = (input.publishedFeedbackSummaries ?? []).map(
+    (item) => scrubPiiText(item, namesToRedact).scrubbedText,
+  );
+  const scrubbedPeriodLabel = input.periodLabel
+    ? scrubPiiText(input.periodLabel, namesToRedact).scrubbedText
+    : undefined;
+
+  const provider = getAiProvider();
+  const { insight, meta } = await provider.summarizeProgressInsight({
+    enrollmentId: input.enrollmentId,
+    horizon: input.horizon,
+    attendanceRatePercent: input.attendanceRatePercent,
+    homeworkCompletionPercent: input.homeworkCompletionPercent,
+    averageScorePercent: input.averageScorePercent,
+    scoreTrendPercentages: input.scoreTrendPercentages,
+    weakestSkill: input.weakestSkill,
+    locale: input.locale,
+    completedSessionsCount: input.completedSessionsCount,
+    subjectCode: input.subjectCode,
+    periodLabel: scrubbedPeriodLabel,
+    publishedFeedbackSummaries: scrubbedSummaries,
+  });
+
+  return {
+    insight,
+    providerName: meta.providerName,
   };
 }

@@ -1,3 +1,5 @@
+@import 'katex/dist/katex.min.css';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -87,4 +89,73 @@
 
 .ice-glow-glacier {
   box-shadow: 0 8px 30px -4px rgba(14, 165, 233, 0.25);
+}
+
+/* ============================================================================
+ * Printable Vietnamese A4 Exam Paper & KaTeX Print Safety
+ * ========================================================================== */
+@page {
+  size: A4;
+  margin: 15mm 15mm 15mm 20mm;
+}
+
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  aside,
+  nav,
+  header:not(.exam-paper-header),
+  .no-print {
+    display: none !important;
+  }
+
+  main {
+    padding: 0 !important;
+    margin: 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    overflow: visible !important;
+  }
+
+  .exam-a4-sheet {
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+    background: #ffffff !important;
+  }
+
+  .exam-section-heading {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .exam-question-card {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .exam-answer-key-page {
+    break-before: page;
+    page-break-before: always;
+  }
+
+  .katex-display {
+    max-width: 100%;
+    overflow-x: visible !important;
+    white-space: normal !important;
+  }
+
+  .katex {
+    max-width: 100%;
+    overflow-wrap: break-word;
+  }
 }

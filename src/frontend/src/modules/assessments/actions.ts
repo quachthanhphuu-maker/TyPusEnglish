@@ -22,6 +22,10 @@ import type {
   UpdateAssignmentInput,
   UpdateExamInput,
 } from './contracts/assessment-contract';
+import type {
+  CreateExamShareLinkInput,
+  ExamShareLinkItemDTO,
+} from './contracts/exam-share-contract';
 import { toAssessmentActionFailure } from './lib/errors';
 import {
   archiveTutorAssignment,
@@ -40,6 +44,11 @@ import {
   duplicateTutorExam,
   updateTutorExam,
 } from './services/exam-service';
+import {
+  createTutorExamShareLink,
+  listTutorExamShareLinks,
+  revokeTutorExamShareLink,
+} from './services/exam-share-service';
 import {
   gradeTutorSubmission,
   submitStudentWork,
@@ -301,6 +310,45 @@ export async function gradeSubmissionAction(
     const data = await gradeTutorSubmission(submissionId, input);
     revalidatePath('/tutor/assignments');
     revalidatePath('/student/assignments');
+    return { success: true, data };
+  } catch (error) {
+    return toAssessmentActionFailure(error);
+  }
+}
+
+export async function createExamShareLinkAction(
+  input: CreateExamShareLinkInput,
+): Promise<AssessmentActionResult<ExamShareLinkItemDTO>> {
+  try {
+    const data = await createTutorExamShareLink(input);
+    safeRevalidatePath(`/vi/tutor/exams/${input.examId}`);
+    safeRevalidatePath(`/en/tutor/exams/${input.examId}`);
+    safeRevalidatePath('/vi/tutor/assessments');
+    safeRevalidatePath('/en/tutor/assessments');
+    return { success: true, data };
+  } catch (error) {
+    return toAssessmentActionFailure(error);
+  }
+}
+
+export async function listExamShareLinksAction(
+  examId: string,
+): Promise<AssessmentActionResult<ExamShareLinkItemDTO[]>> {
+  try {
+    const data = await listTutorExamShareLinks(examId);
+    return { success: true, data };
+  } catch (error) {
+    return toAssessmentActionFailure(error);
+  }
+}
+
+export async function revokeExamShareLinkAction(
+  shareLinkId: string,
+): Promise<AssessmentActionResult<{ id: string; isActive: false }>> {
+  try {
+    const data = await revokeTutorExamShareLink(shareLinkId);
+    safeRevalidatePath('/vi/tutor/assessments');
+    safeRevalidatePath('/en/tutor/assessments');
     return { success: true, data };
   } catch (error) {
     return toAssessmentActionFailure(error);

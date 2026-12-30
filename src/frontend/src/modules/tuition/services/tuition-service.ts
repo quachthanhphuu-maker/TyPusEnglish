@@ -13,6 +13,10 @@ import type {
   CreateTuitionInquiryInput,
   FeePlanDTO,
   GenerateCompletedLessonChargesInput,
+  GetMonthlyTuitionSettlementPreviewInput,
+  MonthlySettlementPreviewDTO,
+  MonthlySettlementSessionDateItemDTO,
+  MonthlySettlementStudentPreviewDTO,
   ParentChildTuitionBundleDTO,
   RecordTutorPaymentInput,
   ResolveTuitionInquiryInput,
@@ -34,7 +38,9 @@ import {
   computeIdempotencyPayloadHash,
   computeNetLedgerAmounts,
   deriveTuitionChargeStatus,
+  formatLocalDateInTimezone,
   getCurrencyExponent,
+  round2,
 } from '../lib/calculations';
 import { TuitionDomainError } from '../lib/errors';
 import * as repo from '../repositories/tuition-repository';
@@ -45,6 +51,7 @@ import {
   CreateManualChargeSchema,
   CreateTuitionInquirySchema,
   GenerateCompletedLessonChargesSchema,
+  GetMonthlyTuitionSettlementPreviewSchema,
   RecordTutorPaymentSchema,
   ResolveTuitionInquirySchema,
   ReverseTuitionPaymentSchema,
@@ -566,6 +573,254 @@ export async function generateCompletedLessonCharges(
   return {
     createdCount: createdSummaries.length,
     charges: createdSummaries,
+  };
+}
+
+export async function getMonthlyTuitionSettlementPreview(
+  actor: UserDTO,
+  rawInput: GetMonthlyTuitionSettlementPreviewInput,
+): Promise<MonthlySettlementPreviewDTO> {
+  if (!canTuition(actor, 'TUTOR_CHARGE_LIST')) {
+    throw new TuitionDomainError('FORBIDDEN');
+  }
+
+  const input = assertTuitionZod(
+    GetMonthlyTuitionSettlementPreviewSchema,
+    rawInput,
+  );
+
+  if (input.classId) {
+    const cls = await repo.findClassForTutor(input.classId);
+    if (!cls) {
+      throw new TuitionDomainError('CLASS_NOT_FOUND');
+    }
+    if (cls.ownerTutorId !== actor.id) {
+      throw new TuitionDomainError('FORBIDDEN');
+    }
+  }
+
+  const [enrollments, feePlans, rawMonthCharges] = await Promise.all([
+    repo.findTutorActiveEnrollmentsForSettlement(actor.id, input.classId),
+    repo.findTutorFeePlans(actor.id, input.classId),
+    repo.findTutorChargesSummary(actor.id, {
+      classId: input.classId,
+      billingMonth: input.month,
+    }),
+  ]);
+
+  if (enrollments.length === 0) {
+    return {
+      month: input.month,
+      items: [],
+    };
+  }
+
+  const activePlans = feePlans.filter((p) => p.isActive);
+  const classDefaultByClassId = new Map<
+    string,
+    (typeof activePlans)[number]
+  >();
+  const overrideByEnrollmentId = new Map<
+    string,
+    (typeof activePlans)[number]
+  >();
+
+  for (const plan of activePlans) {
+    if (plan.enrollmentId) {
+      overrideByEnrollmentId.set(plan.enrollmentId, plan);
+    } else if (!classDefaultByClassId.has(plan.classId)) {
+      classDefaultByClassId.set(plan.classId, plan);
+    }
+  }
+
+  const monthChargeSummaries = rawMonthCharges.map(mapChargeSummaryDTO);
+  const uniqueClassIds = Array.from(
+    new Set(enrollments.map((e) => e.classId)),
+  );
+
+  const prefix = `${input.month}-`;
+  const lessonsByClassId = new Map<
+    string,
+    Array<{
+      id: string;
+      status: 'COMPLETED' | 'SCHEDULED' | 'POSTPONED';
+      occurrenceType: 'SINGLE' | 'RECURRING' | 'MAKEUP';
+      durationHours: number;
+      localDate: string;
+      scheduledStartMs: number;
+      attendances: Array<{
+        enrollmentId: string;
+        status: 'PRESENT' | 'LATE' | 'ABSENT' | 'EXCUSED';
+      }>;
+    }>
+  >();
+
+  await Promise.all(
+    uniqueClassIds.map(async (cid) => {
+      const rawLessons = await repo.findTutorNonCancelledLessonsForClass(
+        actor.id,
+        cid,
+      );
+      const monthLessons = rawLessons
+        .map((lesson) => {
+          const scheduledStart = new Date(lesson.scheduledStartAt);
+          const localDate = formatLocalDateInTimezone(
+            scheduledStart,
+            lesson.timezone || 'Asia/Ho_Chi_Minh',
+          );
+          const start =
+            lesson.status === 'COMPLETED' && lesson.actualStartedAt
+              ? new Date(lesson.actualStartedAt)
+              : scheduledStart;
+          const end =
+            lesson.status === 'COMPLETED' && lesson.actualEndedAt
+              ? new Date(lesson.actualEndedAt)
+              : new Date(lesson.scheduledEndAt);
+          const durationHours = round2(
+            Math.max(0, end.getTime() - start.getTime()) / 3_600_000,
+          );
+          return {
+            id: lesson.id,
+            status: lesson.status as 'COMPLETED' | 'SCHEDULED' | 'POSTPONED',
+            occurrenceType: lesson.occurrenceType,
+            durationHours,
+            localDate,
+            scheduledStartMs: scheduledStart.getTime(),
+            attendances: lesson.attendances,
+          };
+        })
+        .filter((l) => l.localDate.startsWith(prefix))
+        .sort(
+          (a, b) =>
+            a.localDate.localeCompare(b.localDate) ||
+            a.scheduledStartMs - b.scheduledStartMs ||
+            a.id.localeCompare(b.id),
+        );
+      lessonsByClassId.set(cid, monthLessons);
+    }),
+  );
+
+  const sortedEnrollments = [...enrollments].sort(
+    (a, b) =>
+      a.class.name.localeCompare(b.class.name) ||
+      a.studentProfile.fullName.localeCompare(b.studentProfile.fullName),
+  );
+
+  const items: MonthlySettlementStudentPreviewDTO[] = [];
+
+  for (const enrollment of sortedEnrollments) {
+    const plan =
+      overrideByEnrollmentId.get(enrollment.id) ??
+      classDefaultByClassId.get(enrollment.classId);
+    if (!plan) {
+      continue;
+    }
+
+    const enrollmentMonthCharges = monthChargeSummaries.filter(
+      (c) => c.enrollmentId === enrollment.id,
+    );
+    const existingCharge =
+      enrollmentMonthCharges.find((c) => c.source !== 'MANUAL') ??
+      enrollmentMonthCharges[0] ??
+      null;
+
+    const allChargesForEnrollment = await repo.findChargesForEnrollmentInMonth(
+      enrollment.id,
+      input.month,
+    );
+    const alreadyBilledByOtherCharges = new Set<string>();
+    for (const c of allChargesForEnrollment) {
+      if (existingCharge && c.id === existingCharge.id) {
+        continue;
+      }
+      for (const lid of c.billedLessonIds) {
+        alreadyBilledByOtherCharges.add(lid);
+      }
+    }
+
+    const classLessons = lessonsByClassId.get(enrollment.classId) ?? [];
+    const billableLessonInputs = classLessons.map((lesson) => {
+      const att = lesson.attendances.find(
+        (a) => a.enrollmentId === enrollment.id,
+      );
+      return {
+        lessonId: lesson.id,
+        status: lesson.status,
+        occurrenceType: lesson.occurrenceType,
+        durationHours: lesson.durationHours,
+        attendanceStatus: att?.status ?? null,
+      };
+    });
+
+    const breakdown = calculateLessonChargeBreakdown({
+      billingModel: plan.billingModel,
+      unitRateMinor: plan.unitRateMinor,
+      packageSessionsCount: plan.packageSessionsCount ?? null,
+      discountPercent: plan.discountPercent,
+      discountFixedMinor: plan.discountFixedMinor,
+      absencePolicy: plan.absencePolicy,
+      lessons: billableLessonInputs,
+      alreadyBilledLessonIds: alreadyBilledByOtherCharges,
+      notes: plan.notes ?? null,
+    });
+
+    const includedLessonIds = new Set(breakdown.includedLessonIds);
+    let excusedSessionsCount = 0;
+    let unexcusedSessionsCount = 0;
+
+    const sessionDates: MonthlySettlementSessionDateItemDTO[] = classLessons.map(
+      (lesson) => {
+        const att = lesson.attendances.find(
+          (a) => a.enrollmentId === enrollment.id,
+        );
+        const attStatus = att?.status ?? null;
+
+        if (lesson.status === 'COMPLETED') {
+          if (attStatus === 'EXCUSED') {
+            excusedSessionsCount += 1;
+          } else if (attStatus === 'ABSENT') {
+            unexcusedSessionsCount += 1;
+          }
+        }
+
+        const displayStatus =
+          lesson.status === 'COMPLETED'
+            ? attStatus ?? 'COMPLETED'
+            : attStatus ?? lesson.status;
+
+        return {
+          lessonId: lesson.id,
+          date: lesson.localDate,
+          status: displayStatus,
+          billable: includedLessonIds.has(lesson.id),
+        };
+      },
+    );
+
+    items.push({
+      enrollmentId: enrollment.id,
+      studentName: enrollment.studentProfile.fullName,
+      classId: enrollment.classId,
+      className: enrollment.class.name,
+      feePlanId: plan.id,
+      billingModel: plan.billingModel,
+      rateMinor: plan.unitRateMinor,
+      currency: plan.currencyCode,
+      billableSessionsCount: breakdown.billableSessionsCount,
+      excusedSessionsCount,
+      unexcusedSessionsCount,
+      estimatedTotalMinor: existingCharge
+        ? existingCharge.amountDueMinor
+        : breakdown.finalAmountMinor,
+      sessionDates,
+      existingChargeId: existingCharge?.id ?? null,
+      existingChargeStatus: existingCharge?.status ?? null,
+    });
+  }
+
+  return {
+    month: input.month,
+    items,
   };
 }
 

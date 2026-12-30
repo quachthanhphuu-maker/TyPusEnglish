@@ -3,12 +3,14 @@
 import type {
   CreateLearningGoalInput,
   CreatePeriodicReportInput,
+  GenerateZaloReportDraftInput,
   LearningGoalDTO,
   PublishPeriodicReportInput,
   ReportActionResult,
   ReportDetailDTO,
   UpdateLearningGoalInput,
   UpdatePeriodicReportDraftInput,
+  ZaloReportCardDraftDTO,
 } from './contracts/report-contract';
 import { toReportActionFailure } from './lib/errors';
 import {
@@ -119,6 +121,18 @@ export async function markStudentReportOpenedAction(
       actor,
       reportVersionId,
     );
+    return { success: true, data };
+  } catch (error) {
+    return toReportActionFailure(error);
+  }
+}
+
+export async function generateZaloReportDraftAction(
+  input: GenerateZaloReportDraftInput,
+): Promise<ReportActionResult<ZaloReportCardDraftDTO>> {
+  try {
+    const actor = await requireTutorActor();
+    const data = await reportService.generateZaloReportDraft(actor, input);
     return { success: true, data };
   } catch (error) {
     return toReportActionFailure(error);

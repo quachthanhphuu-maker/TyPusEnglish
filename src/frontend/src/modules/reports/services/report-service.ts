@@ -3,12 +3,14 @@ import 'server-only';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
 import type { UserDTO } from '@/modules/accounts/contracts/auth-contract';
+import { generateProgressInsightForReportBridge } from '@/modules/ai/public-api';
 import { getEnrollmentAssessmentAnalyticsBridge } from '@/modules/assessments/public-api';
 import { getEnrollmentLessonAnalyticsBridge } from '@/modules/lessons/public-api';
 import { getLearnerViewedVocabularyBridge } from '@/modules/materials/public-api';
 import { getActiveParentLinksForEnrollment } from '@/modules/parents/public-api';
 import type {
   CreatePeriodicReportInput,
+  GenerateZaloReportDraftInput,
   PublishPeriodicReportInput,
   ReportAggregatedMetricsSnapshotDTO,
   ReportDetailDTO,
@@ -17,6 +19,7 @@ import type {
   ReportSummaryDTO,
   ReportVersionDTO,
   UpdatePeriodicReportDraftInput,
+  ZaloReportCardDraftDTO,
 } from '../contracts/report-contract';
 import { canReport } from '../lib/authorization';
 import { ReportDomainError } from '../lib/errors';
@@ -24,6 +27,7 @@ import * as repo from '../repositories/report-repository';
 import {
   assertZodSchema,
   CreatePeriodicReportSchema,
+  GenerateZaloReportDraftSchema,
   parseReportPeriodBounds,
   PublishPeriodicReportSchema,
   UpdatePeriodicReportDraftSchema,
@@ -559,4 +563,162 @@ export async function markStudentReportOpened(
 
   const openedAt = await repo.stampRecipientFirstOpenedAt(recipient.id);
   return { firstOpenedAt: openedAt.toISOString() };
+}
+
+function formatZaloPeriodLabel(params: {
+  periodType: 'WEEKLY' | 'MONTHLY';
+  periodStart: Date;
+  periodEnd: Date;
+  locale: 'vi' | 'en';
+}): string {
+  const { periodType, periodStart, periodEnd, locale } = params;
+  const sameMonth =
+    periodStart.getUTCFullYear() === periodEnd.getUTCFullYear() &&
+    periodStart.getUTCMonth() === periodEnd.getUTCMonth();
+
+  if (periodType === 'MONTHLY' && sameMonth) {
+    if (locale === 'en') {
+      return new Intl.DateTimeFormat('en-US', {
+        month: 'long',
+        year: 'numeric',
+        timeZone: 'UTC',
+      }).format(periodStart);
+    }
+    const mm = String(periodStart.getUTCMonth() + 1).padStart(2, '0');
+    return `Tháng ${mm}/${periodStart.getUTCFullYear()}`;
+  }
+
+  if (locale === 'en') {
+    const fmt = new Intl.DateTimeFormat('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: 'UTC',
+    });
+    return `${fmt.format(periodStart)} – ${fmt.format(periodEnd)}`;
+  }
+
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const startStr = `${pad(periodStart.getUTCDate())}/${pad(periodStart.getUTCMonth() + 1)}`;
+  const endStr = `${pad(periodEnd.getUTCDate())}/${pad(periodEnd.getUTCMonth() + 1)}/${periodEnd.getUTCFullYear()}`;
+  return `${startStr} – ${endStr}`;
+}
+
+export async function generateZaloReportDraft(
+  actor: UserDTO,
+  rawInput: GenerateZaloReportDraftInput,
+): Promise<ZaloReportCardDraftDTO> {
+  if (!canReport(actor, 'REPORT_CREATE')) {
+    throw new ReportDomainError('FORBIDDEN');
+  }
+
+  const input = assertZodSchema(GenerateZaloReportDraftSchema, rawInput);
+  const { periodStart, periodEnd } = parseReportPeriodBounds(
+    input.periodStart,
+    input.periodEnd,
+  );
+
+  const enrollment = await repo.findEnrollmentWithDetails(input.enrollmentId);
+  if (!enrollment || enrollment.status !== 'ACTIVE') {
+    throw new ReportDomainError('ENROLLMENT_NOT_FOUND');
+  }
+  if (
+    !canReport(actor, 'STUDENT_ANALYTICS_READ', {
+      ownerTutorId: enrollment.class.ownerTutorId,
+    })
+  ) {
+    throw new ReportDomainError('FORBIDDEN');
+  }
+
+  // Strictly aggregate attendance, published feedback highlights, & assessments ONLY
+  // (Zero Tuition imports, zero PrivateLessonNote access!)
+  const [lessonBridges, assessmentBridges] = await Promise.all([
+    getEnrollmentLessonAnalyticsBridge({
+      ownerTutorId: actor.id,
+      enrollmentIds: [enrollment.id],
+      rangeStart: periodStart,
+      rangeEnd: periodEnd,
+    }),
+    getEnrollmentAssessmentAnalyticsBridge({
+      ownerTutorId: actor.id,
+      enrollmentIds: [enrollment.id],
+      rangeStart: periodStart,
+      rangeEnd: periodEnd,
+    }),
+  ]);
+
+  const lb = lessonBridges[0];
+  const ab = assessmentBridges[0];
+
+  const completedSessionsCount = lb?.completedLessonsCount ?? 0;
+  const attendanceRatePercent = lb
+    ? lb.attendanceRatePercent
+    : computeWeightedAttendanceRate([]);
+  const homeworkCompletionPercent = ab?.homeworkCompletionRatePercent ?? 0;
+
+  const publishedGrades = ab?.publishedGrades ?? [];
+  const averageScorePercent =
+    publishedGrades.length > 0
+      ? round2(
+          publishedGrades.reduce((sum, g) => sum + g.percentage, 0) /
+            publishedGrades.length,
+        )
+      : null;
+
+  const mergedSkills = mergeSkillAggregates(ab ? [ab.skillAggregates] : []);
+  let weakestSkill: string | null = null;
+  let lowestAccuracy = 101;
+  for (const sk of mergedSkills) {
+    if (sk.accuracyPercent !== null && sk.accuracyPercent < lowestAccuracy) {
+      lowestAccuracy = sk.accuracyPercent;
+      weakestSkill = sk.skill;
+    }
+  }
+
+  const periodLabel = formatZaloPeriodLabel({
+    periodType: input.periodType,
+    periodStart,
+    periodEnd,
+    locale: input.locale,
+  });
+
+  const publishedFeedbackSummaries = (lb?.publishedFeedbackHighlights ?? [])
+    .map((hl) => hl.parentSummaryNote ?? hl.taughtSummary ?? '')
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0)
+    .slice(0, 5);
+
+  const { insight, providerName } =
+    await generateProgressInsightForReportBridge({
+      enrollmentId: enrollment.id,
+      horizon: input.periodType,
+      attendanceRatePercent,
+      homeworkCompletionPercent,
+      averageScorePercent,
+      scoreTrendPercentages: publishedGrades.map((g) => g.percentage),
+      weakestSkill,
+      locale: input.locale,
+      completedSessionsCount,
+      subjectCode: enrollment.class.subject,
+      periodLabel,
+      publishedFeedbackSummaries,
+      redactNames: [enrollment.studentProfile.fullName],
+    });
+
+  return {
+    enrollmentId: enrollment.id,
+    studentName: enrollment.studentProfile.fullName,
+    className: enrollment.class.name,
+    subjectCode: enrollment.class.subject,
+    periodLabel,
+    attendanceRatePercent,
+    completedSessionsCount,
+    averageScorePercent,
+    homeworkCompletionPercent,
+    narrativeText: insight.parentReportDraftNarrative,
+    strengths: insight.strengths,
+    areasForImprovement: insight.weaknesses,
+    nextGoals: insight.recommendedNextGoals,
+    providerName,
+  };
 }

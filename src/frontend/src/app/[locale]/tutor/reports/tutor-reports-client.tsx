@@ -10,7 +10,9 @@ import {
   CheckCircle2,
   Download,
   FileText,
+  Loader2,
   Plus,
+  Sparkles,
   X,
 } from 'lucide-react';
 import {
@@ -21,8 +23,77 @@ import {
   type ReportSummaryDTO,
   type StudentAnalyticsRowDTO,
 } from '@/modules/reports/contracts/report-contract';
-import { createPeriodicReportAction } from '@/modules/reports/actions';
+import * as reportActions from '@/modules/reports/actions';
 import { KNOWN_REPORT_ERRORS, formatShortDate } from '../analytics/_components/analytics-charts';
+import {
+  ZaloReportCard,
+  type ZaloReportCardData,
+} from './_components/zalo-report-card';
+
+type GenerateZaloDraftFn = (input: {
+  enrollmentId: string;
+  periodType: ReportPeriodType;
+  periodStart: string;
+  periodEnd: string;
+  locale: 'vi' | 'en';
+}) => Promise<{
+  success: boolean;
+  data?: Partial<ZaloReportCardData>;
+}>;
+
+function buildFallbackZaloDraft(
+  student: StudentAnalyticsRowDTO,
+  periodType: ReportPeriodType,
+  periodLabel: string,
+  locale: 'vi' | 'en',
+): ZaloReportCardData {
+  const scoreText =
+    student.averagePublishedScorePercent !== null
+      ? `${student.averagePublishedScorePercent}%`
+      : locale === 'en'
+        ? 'N/A'
+        : 'Chưa có';
+  const isWeekly = periodType === 'WEEKLY';
+
+  const tutorComments =
+    locale === 'en'
+      ? `In this ${isWeekly ? 'week' : 'month'}, ${student.studentName} achieved ${student.attendanceRatePercent}% attendance and ${student.homeworkCompletionRatePercent}% homework completion (average score: ${scoreText}). Keep up the steady effort!`
+      : `Trong ${isWeekly ? 'tuần' : 'tháng'} vừa qua, em ${student.studentName} đạt chuyên cần ${student.attendanceRatePercent}% và hoàn thành ${student.homeworkCompletionRatePercent}% bài tập về nhà (điểm TB: ${scoreText}). Gia sư ghi nhận tinh thần cố gắng của em!`;
+
+  const strengths =
+    student.attendanceRatePercent >= 90 && student.homeworkCompletionRatePercent >= 80
+      ? locale === 'en'
+        ? 'Punctual attendance and consistent homework completion.'
+        : 'Đi học chuyên cần và hoàn thành bài tập đầy đủ, đúng hạn.'
+      : locale === 'en'
+        ? `Actively learned ${student.vocabularyLearnedCount} vocabulary items.`
+        : `Đã tích luỹ ${student.vocabularyLearnedCount} từ vựng mới trong lớp.`;
+
+  const nextGoals =
+    student.missingHomeworkCount > 0
+      ? [
+          locale === 'en'
+            ? 'Complete all assigned homework before class.'
+            : 'Hoàn thành đầy đủ bài tập về nhà trước mỗi buổi học.',
+        ]
+      : [
+          locale === 'en'
+            ? 'Maintain strong momentum and practice speaking daily.'
+            : 'Duy trì phong độ tốt và luyện phản xạ giao tiếp hàng ngày.',
+        ];
+
+  return {
+    studentName: student.studentName,
+    className: student.className,
+    periodLabel,
+    attendanceRatePercent: student.attendanceRatePercent,
+    averageScorePercent: student.averagePublishedScorePercent,
+    homeworkCompletionRatePercent: student.homeworkCompletionRatePercent,
+    tutorComments,
+    strengths,
+    nextGoals,
+  };
+}
 
 interface TutorReportsClientProps {
   locale: 'vi' | 'en';
@@ -58,6 +129,7 @@ export function TutorReportsClient({
   const t = useTranslations('reports');
   const tHub = useTranslations('reports.hub');
   const tModal = useTranslations('reports.hub.createModal');
+  const tZaloCard = useTranslations('reports.zaloCard');
 
   const [reports, setReports] = React.useState<ReportSummaryDTO[]>(initialReports);
   const [classFilter, setClassFilter] = React.useState(fixedClassId ?? 'ALL');
@@ -80,6 +152,83 @@ export function TutorReportsClient({
   const [publishNow, setPublishNow] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
+
+  // AI Zalo Report Card Modal state
+  const [zaloModalOpen, setZaloModalOpen] = React.useState(false);
+  const [zaloEnrollmentId, setZaloEnrollmentId] = React.useState(
+    enrollments[0]?.enrollmentId ?? '',
+  );
+  const [zaloPeriodType, setZaloPeriodType] =
+    React.useState<ReportPeriodType>('WEEKLY');
+  const [zaloGenerating, setZaloGenerating] = React.useState(false);
+  const [zaloNotice, setZaloNotice] = React.useState<string | null>(null);
+  const [zaloDraft, setZaloDraft] = React.useState<ZaloReportCardData | null>(() => {
+    const first = enrollments[0];
+    if (!first) return null;
+    return buildFallbackZaloDraft(
+      first,
+      'WEEKLY',
+      locale === 'en' ? 'Weekly Report' : 'Báo cáo tuần',
+      locale,
+    );
+  });
+
+  const handleGenerateAiZaloDraft = async (
+    targetEnrollmentId = zaloEnrollmentId,
+    targetPeriodType = zaloPeriodType,
+  ) => {
+    const student =
+      enrollments.find((e) => e.enrollmentId === targetEnrollmentId) ?? enrollments[0];
+    if (!student) return;
+
+    setZaloGenerating(true);
+    setZaloNotice(null);
+
+    const end = new Date();
+    const days = targetPeriodType === 'MONTHLY' ? 29 : 6;
+    const start = new Date(end.getTime() - days * 86_400_000);
+    const periodLabel = `${t(`periodTypes.${targetPeriodType}`)} (${formatShortDate(start.toISOString(), locale)} – ${formatShortDate(end.toISOString(), locale)})`;
+
+    try {
+      const fn = (reportActions as Record<string, unknown>)
+        .generateZaloReportDraftAction as GenerateZaloDraftFn | undefined;
+      if (typeof fn === 'function') {
+        const res = await fn({
+          enrollmentId: student.enrollmentId,
+          periodType: targetPeriodType,
+          periodStart: start.toISOString(),
+          periodEnd: end.toISOString(),
+          locale,
+        });
+        if (res?.success && res.data) {
+          const fallback = buildFallbackZaloDraft(
+            student,
+            targetPeriodType,
+            periodLabel,
+            locale,
+          );
+          setZaloDraft({
+            ...fallback,
+            ...res.data,
+            studentName: res.data.studentName ?? fallback.studentName,
+            className: res.data.className ?? fallback.className,
+            periodLabel: res.data.periodLabel ?? periodLabel,
+            tutorComments: res.data.tutorComments ?? fallback.tutorComments,
+          });
+          setZaloGenerating(false);
+          return;
+        }
+      }
+    } catch {
+      // Fall back gracefully below
+    }
+
+    setZaloDraft(
+      buildFallbackZaloDraft(student, targetPeriodType, periodLabel, locale),
+    );
+    setZaloNotice(tZaloCard('aiFallbackNotice'));
+    setZaloGenerating(false);
+  };
 
   const classOptions = React.useMemo(() => {
     const map = new Map<string, string>();
@@ -113,7 +262,7 @@ export function TutorReportsClient({
       .map((line) => line.trim())
       .filter(Boolean);
 
-    const res = await createPeriodicReportAction({
+    const res = await reportActions.createPeriodicReportAction({
       enrollmentId,
       periodType,
       periodStart: new Date(`${periodStart}T00:00:00`).toISOString(),
@@ -179,6 +328,24 @@ export function TutorReportsClient({
             <Download className="h-3.5 w-3.5" />
             <span>{tHub('exportCsvBtn')}</span>
           </a>
+          <button
+            type="button"
+            disabled={enrollments.length === 0}
+            onClick={() => {
+              const targetId = zaloEnrollmentId || enrollments[0]?.enrollmentId || '';
+              if (targetId && targetId !== zaloEnrollmentId) {
+                setZaloEnrollmentId(targetId);
+              }
+              setZaloModalOpen(true);
+              if (targetId) {
+                void handleGenerateAiZaloDraft(targetId, zaloPeriodType);
+              }
+            }}
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-[#0068FF]/40 bg-[#0068FF]/15 px-3.5 text-xs font-bold text-sky-300 hover:bg-[#0068FF]/25 hover:text-white disabled:opacity-50"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>{tZaloCard('openModalBtn')}</span>
+          </button>
           <button
             type="button"
             disabled={enrollments.length === 0}
@@ -516,6 +683,107 @@ export function TutorReportsClient({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* AI Zalo Report Card Modal */}
+      {zaloModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="max-h-[92vh] w-full max-w-5xl overflow-y-auto rounded-2xl border border-[#1E293B] bg-[#131E2B] p-6 space-y-5 shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-[#1E293B] pb-3">
+              <div>
+                <h2 className="flex items-center gap-2 text-base font-bold text-white">
+                  <Sparkles className="h-4 w-4 text-sky-400" />
+                  <span>{tZaloCard('modalTitle')}</span>
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-400">
+                  {tZaloCard('modalSubtitle')}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setZaloModalOpen(false)}
+                aria-label={t('common.close')}
+                className="text-slate-400 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-[#1E293B] bg-[#0B131E] p-3.5">
+              <div className="min-w-[220px] flex-1">
+                <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                  {tZaloCard('studentLabel')}
+                </label>
+                <select
+                  value={zaloEnrollmentId}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    setZaloEnrollmentId(nextId);
+                    void handleGenerateAiZaloDraft(nextId, zaloPeriodType);
+                  }}
+                  className="h-9 w-full rounded-xl border border-[#243244] bg-[#131E2B] px-3 text-xs text-white"
+                >
+                  {enrollments.map((enr) => (
+                    <option key={enr.enrollmentId} value={enr.enrollmentId}>
+                      {enr.studentName} — {enr.className}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="w-44">
+                <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                  {tZaloCard('periodLabel')}
+                </label>
+                <select
+                  value={zaloPeriodType}
+                  onChange={(e) => {
+                    const nextPeriod = e.target.value as ReportPeriodType;
+                    setZaloPeriodType(nextPeriod);
+                    void handleGenerateAiZaloDraft(zaloEnrollmentId, nextPeriod);
+                  }}
+                  className="h-9 w-full rounded-xl border border-[#243244] bg-[#131E2B] px-3 text-xs text-white"
+                >
+                  {(['WEEKLY', 'MONTHLY'] as ReportPeriodType[]).map((pt) => (
+                    <option key={pt} value={pt}>
+                      {t(`periodTypes.${pt}`)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <button
+                type="button"
+                disabled={zaloGenerating}
+                onClick={() => void handleGenerateAiZaloDraft()}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-sky-500 px-4 text-xs font-bold text-slate-950 hover:bg-sky-400 disabled:opacity-50"
+              >
+                {zaloGenerating ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="h-3.5 w-3.5" />
+                )}
+                <span>
+                  {zaloGenerating
+                    ? tZaloCard('aiGenerating')
+                    : tZaloCard('aiGenerateBtn')}
+                </span>
+              </button>
+            </div>
+
+            {zaloNotice && (
+              <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+                {zaloNotice}
+              </p>
+            )}
+
+            {zaloDraft && <ZaloReportCard locale={locale} data={zaloDraft} />}
           </div>
         </div>
       )}

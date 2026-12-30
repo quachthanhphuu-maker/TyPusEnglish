@@ -1,7 +1,14 @@
+import type { SaveAiExamDraftInput } from '@/modules/ai/contracts/exam-paper-schema';
 import { AiDomainError } from '@/modules/ai/lib/errors';
-import { runAiApiRoute } from '@/modules/ai/lib/http-response';
+import {
+  parseJsonBodyOrEmpty,
+  runAiApiRoute,
+} from '@/modules/ai/lib/http-response';
 import { requireTutorActor } from '@/modules/ai/services/actor-context';
-import { getTutorAiDraftDetail } from '@/modules/ai/services/ai-authoring-service';
+import {
+  getTutorAiDraftDetail,
+  updateAiExamDraft,
+} from '@/modules/ai/services/ai-authoring-service';
 
 export async function GET(
   request: Request,
@@ -14,5 +21,16 @@ export async function GET(
       throw new AiDomainError('DRAFT_NOT_FOUND');
     }
     return detail;
+  });
+}
+
+export async function PATCH(
+  request: Request,
+  { params }: { params: { draftId: string } },
+) {
+  return runAiApiRoute(request, { mutation: true }, async () => {
+    const actor = await requireTutorActor();
+    const body = (await parseJsonBodyOrEmpty(request)) as SaveAiExamDraftInput;
+    return updateAiExamDraft(actor, params.draftId, body);
   });
 }

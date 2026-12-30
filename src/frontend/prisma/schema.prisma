@@ -110,6 +110,7 @@ model User {
   aiDraftRecords          AiDraftRecord[]           @relation("TutorOwnedAiDrafts")
   ownedClassAiPolicies    ClassAiPolicy[]           @relation("TutorOwnedClassAiPolicies")
   studentAiTurns          StudentAiTutorTurn[]      @relation("StudentAiTurns")
+  ownedExamShareLinks     ExamShareLink[]           @relation("TutorOwnedExamShareLinks")
 
   @@map("users")
 }
@@ -811,9 +812,10 @@ model Exam {
   createdAt        DateTime         @default(now()) @map("created_at")
   updatedAt        DateTime         @updatedAt @map("updated_at")
 
-  ownerTutor  User           @relation("TutorOwnedExams", fields: [ownerTutorId], references: [id], onDelete: Cascade)
+  ownerTutor  User            @relation("TutorOwnedExams", fields: [ownerTutorId], references: [id], onDelete: Cascade)
   questions   ExamQuestion[]
   assignments Assignment[]
+  shareLinks  ExamShareLink[]
 
   @@index([ownerTutorId, status, createdAt(sort: Desc)])
   @@index([ownerTutorId, subjectCode, proficiencyLevel])
@@ -2306,4 +2308,42 @@ model UserFeedbackReport {
   @@index([reporterUserId, createdAt(sort: Desc)])
   @@index([status, createdAt(sort: Desc)])
   @@map("user_feedback_reports")
+}
+
+model ExamShareLink {
+  id                   String   @id @default(cuid())
+  examId               String   @map("exam_id")
+  ownerTutorId         String   @map("owner_tutor_id")
+  token                String   @unique
+  examCode             String   @default("ORIGINAL") @map("exam_code")
+  durationMinutes      Int      @default(45) @map("duration_minutes")
+  showScoreImmediately Boolean  @default(true) @map("show_score_immediately")
+  isActive             Boolean  @default(true) @map("is_active")
+  expiresAt            DateTime? @map("expires_at")
+  createdAt            DateTime @default(now()) @map("created_at")
+
+  exam       Exam               @relation(fields: [examId], references: [id], onDelete: Cascade)
+  ownerTutor User               @relation("TutorOwnedExamShareLinks", fields: [ownerTutorId], references: [id], onDelete: Cascade)
+  attempts   ExamShareAttempt[]
+
+  @@index([examId, createdAt(sort: Desc)])
+  @@index([ownerTutorId, createdAt(sort: Desc)])
+  @@map("exam_share_links")
+}
+
+model ExamShareAttempt {
+  id          String   @id @default(cuid())
+  shareLinkId String   @map("share_link_id")
+  studentName String   @map("student_name")
+  studentNote String?  @map("student_note") @db.Text
+  answersJson Json     @map("answers_json")
+  autoScore   Decimal  @map("auto_score") @db.Decimal(8, 2)
+  maxPoints   Decimal  @map("max_points") @db.Decimal(8, 2)
+  submittedAt DateTime @default(now()) @map("submitted_at")
+  ipHash      String?  @map("ip_hash")
+
+  shareLink ExamShareLink @relation(fields: [shareLinkId], references: [id], onDelete: Cascade)
+
+  @@index([shareLinkId, submittedAt(sort: Desc)])
+  @@map("exam_share_attempts")
 }

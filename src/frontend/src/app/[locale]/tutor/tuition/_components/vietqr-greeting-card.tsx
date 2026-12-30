@@ -173,6 +173,9 @@ export interface VietQrCardPrefill {
   amountVnd?: number;
   memo?: string;
   greeting?: string;
+  studentName?: string;
+  sessionSummary?: string;
+  sessionDates?: string[];
   key?: string;
 }
 
@@ -181,6 +184,9 @@ export interface VietQrGreetingCardProps {
   locale: 'vi' | 'en';
   onGoToBankTab?: () => void;
   prefill?: VietQrCardPrefill | null;
+  studentName?: string;
+  sessionSummary?: string;
+  sessionDates?: string[];
 }
 
 export function VietQrGreetingCard({
@@ -188,6 +194,9 @@ export function VietQrGreetingCard({
   locale,
   onGoToBankTab,
   prefill,
+  studentName: studentNameProp,
+  sessionSummary: sessionSummaryProp,
+  sessionDates: sessionDatesProp,
 }: VietQrGreetingCardProps) {
   const t = useTranslations('tuition.qrCard');
 
@@ -206,6 +215,15 @@ export function VietQrGreetingCard({
   const [greeting, setGreeting] = React.useState<string>(
     prefill?.greeting ?? t('preset1Body'),
   );
+  const [studentName, setStudentName] = React.useState<string>(
+    prefill?.studentName ?? studentNameProp ?? '',
+  );
+  const [sessionSummary, setSessionSummary] = React.useState<string>(
+    prefill?.sessionSummary ?? sessionSummaryProp ?? '',
+  );
+  const [sessionDates, setSessionDates] = React.useState<string[]>(
+    prefill?.sessionDates ?? sessionDatesProp ?? [],
+  );
   const [theme, setTheme] = React.useState<QrCardTheme>('EMERALD');
 
   const [exportBusy, setExportBusy] = React.useState(false);
@@ -223,7 +241,21 @@ export function VietQrGreetingCard({
     if (prefill.greeting !== undefined) {
       setGreeting(prefill.greeting);
     }
-  }, [prefill?.key, prefill?.amountVnd, prefill?.memo, prefill?.greeting]);
+    setStudentName(prefill.studentName ?? studentNameProp ?? '');
+    setSessionSummary(prefill.sessionSummary ?? sessionSummaryProp ?? '');
+    setSessionDates(prefill.sessionDates ?? sessionDatesProp ?? []);
+  }, [
+    prefill?.key,
+    prefill?.amountVnd,
+    prefill?.memo,
+    prefill?.greeting,
+    prefill?.studentName,
+    prefill?.sessionSummary,
+    prefill?.sessionDates,
+    studentNameProp,
+    sessionSummaryProp,
+    sessionDatesProp,
+  ]);
 
   React.useEffect(() => {
     if (
@@ -252,11 +284,50 @@ export function VietQrGreetingCard({
     { id: 'p3', label: t('preset3Label'), body: t('preset3Body') },
   ];
 
+  const activeSessionDatesText = sessionDates.join(', ');
+  const hasSessionBreakdown = Boolean(
+    sessionSummary.trim() || activeSessionDatesText.trim(),
+  );
+
   const renderCanvasBlob = async (): Promise<Blob | null> => {
     if (!activeBank || !qrUrl || typeof document === 'undefined') return null;
 
     const width = 760;
-    const height = 980;
+    const measureCanvas = document.createElement('canvas');
+    const mCtx = measureCanvas.getContext('2d');
+    if (!mCtx) return null;
+
+    mCtx.font = '600 22px system-ui, -apple-system, sans-serif';
+    const wrappedGreeting = wrapCanvasText(
+      mCtx,
+      greeting.trim() || t('preset1Body'),
+      width - 112,
+    );
+
+    const breakdownHeader = [
+      studentName.trim() ? `${t('studentLabel')} ${studentName.trim()}` : '',
+      sessionSummary.trim(),
+    ]
+      .filter(Boolean)
+      .join(' • ');
+
+    mCtx.font = '500 16px system-ui, -apple-system, sans-serif';
+    const wrappedDates = activeSessionDatesText
+      ? wrapCanvasText(mCtx, activeSessionDatesText, width - 152).slice(0, 3)
+      : [];
+
+    const textEnd = 140 + wrappedGreeting.length * 32;
+    const amountBoxY = Math.max(280, textEnd + 14);
+    const breakdownBoxH = hasSessionBreakdown
+      ? 54 +
+        (breakdownHeader ? 24 : 0) +
+        wrappedDates.length * 22
+      : 0;
+    const breakdownY = amountBoxY + 98;
+    const qrBoxY = hasSessionBreakdown ? breakdownY + breakdownBoxH + 22 : amountBoxY + 104;
+    const qrBoxSize = 360;
+    const height = Math.max(980, qrBoxY + qrBoxSize + 150);
+
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
@@ -287,11 +358,6 @@ export function VietQrGreetingCard({
     // Greeting message
     ctx.fillStyle = '#F8FAFC';
     ctx.font = '600 22px system-ui, -apple-system, sans-serif';
-    const wrappedGreeting = wrapCanvasText(
-      ctx,
-      greeting.trim() || t('preset1Body'),
-      width - 112,
-    );
     let textY = 140;
     for (const line of wrappedGreeting) {
       ctx.fillText(line, 56, textY);
@@ -299,7 +365,6 @@ export function VietQrGreetingCard({
     }
 
     // Highlighted amount pill
-    const amountBoxY = Math.max(290, textY + 14);
     ctx.fillStyle = 'rgba(15, 23, 42, 0.65)';
     drawRoundedRect(ctx, 56, amountBoxY, width - 112, 82, 18);
     ctx.fill();
@@ -310,9 +375,35 @@ export function VietQrGreetingCard({
     ctx.font = 'bold 34px system-ui, -apple-system, sans-serif';
     ctx.fillText(formattedVnd, 80, amountBoxY + 67);
 
+    // Optional Session Breakdown above VietQR
+    if (hasSessionBreakdown) {
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+      drawRoundedRect(ctx, 56, breakdownY, width - 112, breakdownBoxH, 16);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.fillStyle = palette.badgeText;
+      ctx.font = 'bold 14px system-ui, -apple-system, sans-serif';
+      ctx.fillText(t('sessionsLabel').toUpperCase(), 76, breakdownY + 26);
+
+      let by = breakdownY + 50;
+      if (breakdownHeader) {
+        ctx.fillStyle = '#F8FAFC';
+        ctx.font = '600 17px system-ui, -apple-system, sans-serif';
+        ctx.fillText(breakdownHeader, 76, by);
+        by += 24;
+      }
+      ctx.fillStyle = '#CBD5E1';
+      ctx.font = '500 16px system-ui, -apple-system, sans-serif';
+      for (const dateLine of wrappedDates) {
+        ctx.fillText(dateLine, 76, by);
+        by += 22;
+      }
+    }
+
     // White QR container
-    const qrBoxY = amountBoxY + 104;
-    const qrBoxSize = 360;
     const qrBoxX = (width - qrBoxSize) / 2;
     ctx.fillStyle = '#FFFFFF';
     drawRoundedRect(ctx, qrBoxX, qrBoxY, qrBoxSize, qrBoxSize, 24);
@@ -423,11 +514,14 @@ export function VietQrGreetingCard({
     const text = [
       greeting.trim(),
       '',
+      studentName.trim() ? `${t('studentLabel')} ${studentName.trim()}` : '',
+      sessionSummary.trim() ? `${t('sessionsLabel')}: ${sessionSummary.trim()}` : '',
+      activeSessionDatesText ? `(${activeSessionDatesText})` : '',
       `${t('amountLabel')}: ${formattedVnd}`,
       `${t('bankLabel')}: ${activeBank.bankShortName} - ${activeBank.accountNumber} (${activeBank.accountHolderName})`,
       memo.trim() ? `${t('memoShort')}: ${memo.trim()}` : '',
     ]
-      .filter((line, idx, arr) => !(line === '' && arr[idx - 1] === ''))
+      .filter((line, idx, arr) => line !== '' || (idx > 0 && arr[idx - 1] !== ''))
       .join('\n');
 
     await copyPlainText(text);
@@ -656,6 +750,38 @@ export function VietQrGreetingCard({
               {formattedVnd}
             </p>
           </div>
+
+          {hasSessionBreakdown && (
+            <div className="rounded-2xl border border-white/10 bg-slate-950/45 px-4 py-3 space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-sky-300">
+                  {t('sessionsLabel')}
+                </span>
+                {studentName.trim() && (
+                  <span className="text-[11px] font-semibold text-white">
+                    {t('studentLabel')} {studentName.trim()}
+                  </span>
+                )}
+              </div>
+              {sessionSummary.trim() && (
+                <p className="text-xs font-semibold text-emerald-200">
+                  {sessionSummary.trim()}
+                </p>
+              )}
+              {sessionDates.length > 0 && (
+                <div className="flex flex-wrap gap-1 pt-0.5">
+                  {sessionDates.map((d, idx) => (
+                    <span
+                      key={`${idx}-${d}`}
+                      className="rounded-md border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] text-slate-200"
+                    >
+                      {d}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           {qrUrl && (
             <div className="mx-auto flex w-fit items-center justify-center rounded-2xl bg-white p-3 shadow-inner">

@@ -2,6 +2,7 @@ import 'server-only';
 
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
+import { consumePersistentRateLimit } from '@/lib/rate-limit';
 import type { UserDTO } from '@/modules/accounts/contracts/auth-contract';
 import { getEnrollmentAssessmentAnalyticsBridge } from '@/modules/assessments/public-api';
 import { getEnrollmentLessonAnalyticsBridge } from '@/modules/lessons/public-api';
@@ -9,6 +10,7 @@ import type {
   AiDraftKind,
   AiDraftPayloadUnion,
   AiDraftRecordDTO,
+  AiExamVariantPayloadDTO,
   AiReviewStatus,
   CommitReviewedAiDraftInput,
   GenerateAiExamDraftInput,
@@ -18,6 +20,18 @@ import type {
   TutorEntitlementDTO,
   UpdateTutorEntitlementCapInput,
 } from '../contracts/ai-contract';
+import {
+  ExamPaperQuestionSchema,
+  ExamPaperSchema,
+  extractNormalizedInlineImage,
+  GenerateExamPaperInputSchema,
+  RegenerateSingleQuestionInputSchema,
+  SaveAiExamDraftInputSchema,
+  type ExamPaperDTO,
+  type GenerateExamPaperInput,
+  type RegenerateSingleQuestionInput,
+  type SaveAiExamDraftInput,
+} from '../contracts/exam-paper-schema';
 import { canAi } from '../lib/authorization';
 import { AiDomainError } from '../lib/errors';
 import { scrubPiiText } from '../lib/pii-scrubber';
@@ -580,6 +594,79 @@ export async function commitReviewedAiDraft(
 
     switch (effectivePayload.kind) {
       case 'EXAM_QUESTIONS': {
+        if (effectivePayload.examPaper) {
+          const parsedPaper = ExamPaperSchema.safeParse(effectivePayload.examPaper);
+          if (!parsedPaper.success) {
+            throw new AiDomainError('VALIDATION_ERROR', {
+              examPaper: 'INVALID_EXAM_PAPER',
+            });
+          }
+          const paper = parsedPaper.data;
+          const sectionTitleById = new Map(
+            paper.sections.map((sec) => [sec.id, sec.title]),
+          );
+          const descParts = [
+            paper.header.centerName ? `Center: ${paper.header.centerName}` : null,
+            `Topic: ${paper.header.topic}`,
+            `Duration: ${paper.header.durationMinutes}m`,
+          ].filter(Boolean);
+
+          const exam = await tx.exam.create({
+            data: {
+              ownerTutorId: actor.id,
+              title: paper.header.title,
+              description: descParts.join(' | '),
+              subjectCode: paper.header.subjectCode,
+              gradeLevel: paper.header.gradeLevel,
+              proficiencyLevel: existing.proficiencyLevel,
+              tags: ['ai-reviewed', `duration:${paper.header.durationMinutes}`],
+              status: 'ACTIVE',
+            },
+          });
+
+          for (let i = 0; i < paper.questions.length; i += 1) {
+            const q = paper.questions[i]!;
+            const sectionTitle = sectionTitleById.get(q.sectionId) ?? 'PHẦN I. TRẮC NGHIỆM';
+            // Store essay sample answer strictly in `rubric` (redacted on student DTOs)
+            // and store ONLY non-answer display fields in `metadata`.
+            const createdQ = await tx.examQuestion.create({
+              data: {
+                examId: exam.id,
+                position: i,
+                questionType: q.questionType,
+                prompt: q.prompt,
+                points: new Prisma.Decimal(q.points),
+                explanation: q.explanation ?? null,
+                rubric: q.questionType === 'WRITING' ? (q.sampleAnswer ?? null) : null,
+                metadata: {
+                  sectionTitle,
+                  difficulty: q.difficulty,
+                  ...(q.latexExpression ? { latexExpression: q.latexExpression } : {}),
+                } as Prisma.InputJsonValue,
+              },
+            });
+
+            if (Array.isArray(q.options)) {
+              for (let optIdx = 0; optIdx < q.options.length; optIdx += 1) {
+                const opt = q.options[optIdx]!;
+                await tx.questionOption.create({
+                  data: {
+                    questionId: createdQ.id,
+                    position: optIdx,
+                    text: opt.text,
+                    imageUrl: null,
+                    isCorrect: Boolean(opt.isCorrect),
+                  },
+                });
+              }
+            }
+          }
+
+          targetType = 'EXAM';
+          targetId = exam.id;
+          break;
+        }
+
         const variants = effectivePayload.variants ?? [];
         const chosen = variants[input.variantIndex ?? 0] ?? variants[0];
         if (!chosen) {
@@ -846,4 +933,281 @@ export async function discardAiDraft(
   }
   await repo.discardAiDraftRecord(existing.id, actor.id);
   return { id: existing.id };
+}
+
+const AI_EXAM_RATE_LIMIT_WINDOW_MS = 15 * 60_000;
+const AI_EXAM_GEN_LIMIT = 3;
+const AI_EXAM_REGEN_LIMIT = 30;
+
+async function enforceAiExamRateLimit(
+  identifier: string,
+  limit: number,
+): Promise<void> {
+  const secret = process.env.AUTH_SECRET?.trim() || 'typus-ai-rate-limit-fallback';
+  if (typeof prisma.$queryRaw !== 'function') {
+    return;
+  }
+  const allowed = await consumePersistentRateLimit(
+    prisma,
+    identifier,
+    secret,
+    limit,
+    AI_EXAM_RATE_LIMIT_WINDOW_MS,
+  );
+  if (!allowed) {
+    throw new AiDomainError('RATE_LIMITED');
+  }
+}
+
+function examPaperToVariant(examPaper: ExamPaperDTO): AiExamVariantPayloadDTO {
+  const sectionTitleById = new Map(
+    examPaper.sections.map((s) => [s.id, s.title]),
+  );
+  return {
+    variantLabel: examPaper.header.language === 'en' ? 'Main Version' : 'Đề gốc',
+    title: examPaper.header.title,
+    description: `${examPaper.header.topic} (${examPaper.header.durationMinutes}m)`,
+    difficulty: 'SAME',
+    questions: examPaper.questions.map((q) => ({
+      questionType: q.questionType,
+      prompt: q.prompt,
+      points: q.points,
+      explanation: q.explanation ?? null,
+      rubric: q.questionType === 'WRITING' ? (q.sampleAnswer ?? null) : null,
+      metadata: {
+        sectionTitle: sectionTitleById.get(q.sectionId) ?? 'PHẦN I. TRẮC NGHIỆM',
+        difficulty: q.difficulty,
+        ...(q.latexExpression ? { latexExpression: q.latexExpression } : {}),
+      },
+      options: q.options?.map((o) => ({
+        text: o.text,
+        isCorrect: o.isCorrect,
+      })),
+    })),
+  };
+}
+
+export async function generateStructuredExamPaperDraft(
+  actor: UserDTO,
+  rawInput: GenerateExamPaperInput,
+): Promise<AiDraftRecordDTO> {
+  if (!canAi(actor, 'TUTOR_AI_GENERATE')) {
+    throw new AiDomainError('FORBIDDEN');
+  }
+  await assertProAndBudgetGate(actor);
+  await enforceAiExamRateLimit(`ai-exam-paper-gen:${actor.id}`, AI_EXAM_GEN_LIMIT);
+
+  const input = assertAiZod(GenerateExamPaperInputSchema, rawInput);
+
+  const scrubbedTopic = scrubPiiText(input.topic);
+  const scrubbedSource = scrubPiiText(input.sourceText ?? '');
+  const scrubbedInstructions = scrubPiiText(input.customInstructions ?? '');
+  const totalPii =
+    scrubbedTopic.piiScrubbedCount +
+    scrubbedSource.piiScrubbedCount +
+    scrubbedInstructions.piiScrubbedCount;
+
+  const inlineImage = extractNormalizedInlineImage({
+    sourceImageBase64: input.sourceImageBase64 ?? null,
+    sourceImageMimeType: input.sourceImageMimeType ?? null,
+  });
+
+  const provider = getAiProvider();
+  const { examPaper, meta } = await provider.generateStructuredExamPaper({
+    title: input.title,
+    subjectCode: input.subjectCode,
+    gradeLevel: input.gradeLevel,
+    topic: scrubbedTopic.scrubbedText,
+    scrubbedSourceText: scrubbedSource.scrubbedText,
+    durationMinutes: input.durationMinutes,
+    mcqCount: input.mcqCount,
+    essayCount: input.essayCount,
+    difficultyDistribution: input.difficultyDistribution,
+    totalScore: input.totalScore,
+    scrubbedCustomInstructions: scrubbedInstructions.scrubbedText,
+    centerName: input.centerName ?? null,
+    language: input.language,
+    inlineImage,
+  });
+
+  const validated = ExamPaperSchema.safeParse(examPaper);
+  if (!validated.success) {
+    throw new AiDomainError('VALIDATION_ERROR', {
+      examPaper: 'INVALID_GENERATED_EXAM_PAPER',
+    });
+  }
+
+  const created = await repo.createAiDraftRecord({
+    ownerTutorId: actor.id,
+    kind: 'EXAM_QUESTIONS',
+    title: validated.data.header.title,
+    subjectCode: validated.data.header.subjectCode,
+    proficiencyLevel: 'INTERMEDIATE',
+    providerName: meta.providerName,
+    promptTokens: meta.promptTokens,
+    completionTokens: meta.completionTokens,
+    estimatedCostUsdCents: meta.estimatedCostUsdCents,
+    piiScrubbedCount: totalPii,
+    payload: {
+      kind: 'EXAM_QUESTIONS',
+      variants: [examPaperToVariant(validated.data)],
+      examPaper: validated.data,
+    } as unknown as Prisma.InputJsonValue,
+  });
+
+  return mapDraftDTO(created);
+}
+
+/**
+ * Manual draft editing & saving remains available even on Basic / expired Pro (PRD §5).
+ */
+export async function updateAiExamDraft(
+  actor: UserDTO,
+  draftId: string,
+  rawInput: SaveAiExamDraftInput,
+): Promise<AiDraftRecordDTO> {
+  const existing = await repo.findAiDraftById(draftId);
+  if (!existing) {
+    throw new AiDomainError('DRAFT_NOT_FOUND');
+  }
+  if (
+    !canAi(actor, 'TUTOR_AI_DRAFT_COMMIT_OR_DISCARD', {
+      ownerTutorId: existing.ownerTutorId,
+    })
+  ) {
+    throw new AiDomainError('FORBIDDEN');
+  }
+  if (existing.reviewStatus !== 'DRAFT_PENDING_REVIEW') {
+    throw new AiDomainError('DRAFT_ALREADY_COMMITTED');
+  }
+  if (existing.kind !== 'EXAM_QUESTIONS') {
+    throw new AiDomainError('VALIDATION_ERROR', { kind: 'UNSUPPORTED_DRAFT_KIND' });
+  }
+
+  const input = assertAiZod(SaveAiExamDraftInputSchema, rawInput);
+  const existingPayload = existing.payload as unknown as AiDraftPayloadUnion;
+  const preservedMeta =
+    existingPayload.kind === 'EXAM_QUESTIONS'
+      ? existingPayload.examPaper?.generationMeta
+      : undefined;
+
+  const mergedPaper: ExamPaperDTO = {
+    ...input.examPaper,
+    ...(input.examPaper.generationMeta
+      ? { generationMeta: input.examPaper.generationMeta }
+      : preservedMeta
+        ? { generationMeta: preservedMeta }
+        : {}),
+  };
+
+  const updated = await repo.updateAiDraftPayload(draftId, {
+    title: mergedPaper.header.title,
+    subjectCode: mergedPaper.header.subjectCode,
+    payload: {
+      kind: 'EXAM_QUESTIONS',
+      variants: [examPaperToVariant(mergedPaper)],
+      examPaper: mergedPaper,
+    } as unknown as Prisma.InputJsonValue,
+  });
+
+  return mapDraftDTO(updated);
+}
+
+export async function regenerateSingleExamQuestion(
+  actor: UserDTO,
+  draftId: string,
+  rawInput: RegenerateSingleQuestionInput,
+): Promise<AiDraftRecordDTO> {
+  const existing = await repo.findAiDraftById(draftId);
+  if (!existing) {
+    throw new AiDomainError('DRAFT_NOT_FOUND');
+  }
+  if (
+    !canAi(actor, 'TUTOR_AI_DRAFT_COMMIT_OR_DISCARD', {
+      ownerTutorId: existing.ownerTutorId,
+    })
+  ) {
+    throw new AiDomainError('FORBIDDEN');
+  }
+  if (existing.reviewStatus !== 'DRAFT_PENDING_REVIEW') {
+    throw new AiDomainError('DRAFT_ALREADY_COMMITTED');
+  }
+
+  await assertProAndBudgetGate(actor);
+  await enforceAiExamRateLimit(`ai-exam-paper-regen:${actor.id}`, AI_EXAM_REGEN_LIMIT);
+
+  const input = assertAiZod(RegenerateSingleQuestionInputSchema, rawInput);
+  const existingPayload = existing.payload as unknown as AiDraftPayloadUnion;
+  if (
+    existingPayload.kind !== 'EXAM_QUESTIONS' ||
+    !existingPayload.examPaper
+  ) {
+    throw new AiDomainError('VALIDATION_ERROR', {
+      examPaper: 'NO_STRUCTURED_EXAM_PAPER',
+    });
+  }
+
+  const paper = existingPayload.examPaper;
+  const targetIndex = paper.questions.findIndex((q) => q.id === input.questionId);
+  if (targetIndex === -1) {
+    throw new AiDomainError('VALIDATION_ERROR', {
+      questionId: 'QUESTION_NOT_FOUND_IN_DRAFT',
+    });
+  }
+
+  const targetQuestion = paper.questions[targetIndex]!;
+  const targetSection =
+    paper.sections.find((s) => s.id === targetQuestion.sectionId) ??
+    paper.sections[0]!;
+  const siblingPrompts = paper.questions
+    .filter((_, i) => i !== targetIndex)
+    .map((q) => q.prompt);
+
+  const scrubbedHint = scrubPiiText(input.customHint ?? '');
+  const provider = getAiProvider();
+  const { question: candidate, meta } = await provider.regenerateSingleQuestion({
+    header: paper.header,
+    section: targetSection,
+    targetQuestion,
+    siblingPrompts,
+    scrubbedCustomHint: scrubbedHint.scrubbedText,
+  });
+
+  // Strictly enforce invariants: preserve id, sectionId, questionType, difficulty, points
+  const enforcedReplacement = {
+    ...candidate,
+    id: targetQuestion.id,
+    sectionId: targetQuestion.sectionId,
+    questionType: targetQuestion.questionType,
+    difficulty: targetQuestion.difficulty,
+    points: targetQuestion.points,
+  };
+
+  const validatedReplacement = ExamPaperQuestionSchema.safeParse(enforcedReplacement);
+  if (!validatedReplacement.success) {
+    throw new AiDomainError('VALIDATION_ERROR', {
+      questionId: 'REGENERATED_QUESTION_INVALID',
+    });
+  }
+
+  const nextQuestions = [...paper.questions];
+  nextQuestions[targetIndex] = validatedReplacement.data;
+  const nextPaper: ExamPaperDTO = {
+    ...paper,
+    questions: nextQuestions,
+  };
+
+  const updated = await repo.updateAiDraftPayload(draftId, {
+    payload: {
+      kind: 'EXAM_QUESTIONS',
+      variants: [examPaperToVariant(nextPaper)],
+      examPaper: nextPaper,
+    } as unknown as Prisma.InputJsonValue,
+    addPromptTokens: meta.promptTokens,
+    addCompletionTokens: meta.completionTokens,
+    addEstimatedCostUsdCents: meta.estimatedCostUsdCents,
+    addPiiScrubbedCount: scrubbedHint.piiScrubbedCount,
+  });
+
+  return mapDraftDTO(updated);
 }

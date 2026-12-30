@@ -23,6 +23,14 @@ import {
   getTutorExamDetail,
   listTutorExams,
 } from './services/exam-service';
+import type {
+  ExamShareLinkItemDTO,
+  PublicQuizPaperDTO,
+} from './contracts/exam-share-contract';
+import {
+  getPublicQuizByToken,
+  listTutorExamShareLinks,
+} from './services/exam-share-service';
 import {
   getTutorSubmissionDetail,
   listStudentPublishedResultItems,
@@ -91,4 +99,16 @@ export async function getStudentAssignmentDetailQuery(
 
 export async function listStudentPublishedResultItemsQuery() {
   return listStudentPublishedResultItems();
+}
+
+export async function listTutorExamShareLinksQuery(
+  examId: string,
+): Promise<ExamShareLinkItemDTO[]> {
+  return listTutorExamShareLinks(examId);
+}
+
+export async function getPublicQuizByTokenQuery(
+  token: string,
+): Promise<PublicQuizPaperDTO> {
+  return getPublicQuizByToken(token);
 }

@@ -51,7 +51,8 @@ Dependency đề xuất: 03,04,06. Trạng thái: DONE (41/41 — verified 2026-
 - **API Routes**: `src/frontend/src/app/api/v1/ai/**` (12 routes, tất cả mutation route đều ép `assertSameOriginMutation` và `Cache-Control: private, no-store`).
 - **Frontend**: `src/frontend/src/app/[locale]/tutor/ai/**` (AI Studio, Entitlement & Cost Cap Banner, Exam/Teaching Tools/Writing Grader/Progress Insight, Mandatory Human Review Queue, Class AI Policies), `src/frontend/src/app/[locale]/student/ai-tutor/**` (Student AI English Tutor với Socratic Anti-Cheat banner & Mini-Quiz runner), và song ngữ đầy đủ VI/EN trong `messages/vi.json`, `messages/en.json`.
 
-## Kết quả xác minh (2026-12-07)
-- `prisma migrate deploy` & `prisma migrate status` (PostgreSQL 16): **PASSED** (`14/14` migrations up to date).
-- Unit & UI tests: `ai-integration-and-guardrails.test.ts` (6/6), `ai-ui.test.tsx` (3/3), và live PostgreSQL E2E `tests/integration/task10-11/postgres-ai-ops-e2e.test.ts` (3/3): **PASSED**.
-- Full verification gate: `pnpm lint` (0 lỗi), `pnpm typecheck` (0 lỗi), `pnpm test` (**60/60 files, 261/261 tests**), `pnpm build` (**66/66 static pages**, exit 0): **PASSED**.
+## Kết quả xác minh (2026-12-18)
+- `prisma migrate status` (PostgreSQL 16): **PASSED** (`15/15` migrations up to date — zero schema changes added for Exam Paper Generator & A4 Print).
+- Structured AI Exam Paper Generator, Interactive Review Workbench (KaTeX, drag-and-drop, single-question regeneration, explicit deterministic fallback, 3/15m & 30/15m rate limits), and Printable Vietnamese A4 Exam Paper (`/[locale]/tutor/exams/[id]/print` with reproducible 101/102 shuffling & strict Answer Key hiding): **DONE & VERIFIED**.
+- Unit, UI & Live PostgreSQL E2E tests: `exam-paper-generator.test.ts` (3/3), `exam-print.test.tsx` (3/3), `ai-integration-and-guardrails.test.ts` (6/6), `ai-ui.test.tsx` (3/3), `postgres-ai-ops-e2e.test.ts` (3/3): **PASSED**.
+- Full verification gate: `pnpm lint` (0 lỗi), `pnpm typecheck` (0 lỗi), `pnpm test` (**62/62 files, 272/272 tests**), `pnpm build` (exit 0): **PASSED**.

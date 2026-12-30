@@ -2,6 +2,8 @@ import 'server-only';
 
 import type {
   FeePlanDTO,
+  GetMonthlyTuitionSettlementPreviewInput,
+  MonthlySettlementPreviewDTO,
   ParentChildTuitionBundleDTO,
   RevenuePeriodWindow,
   TuitionChargeDetailDTO,
@@ -62,4 +64,11 @@ export async function getParentChildTuitionBundleQuery(
 ): Promise<ParentChildTuitionBundleDTO | null> {
   const actor = await requireParentActor();
   return tuitionService.getParentChildTuitionBundle(actor, parentLinkId);
+}
+
+export async function getMonthlyTuitionSettlementPreviewQuery(
+  input: GetMonthlyTuitionSettlementPreviewInput,
+): Promise<MonthlySettlementPreviewDTO> {
+  const actor = await requireTutorActor();
+  return tuitionService.getMonthlyTuitionSettlementPreview(actor, input);
 }
